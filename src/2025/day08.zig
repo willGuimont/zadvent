@@ -1,7 +1,7 @@
 const std = @import("std");
 const lib = @import("lib");
 const min_heap = lib.ds.min_heap;
-const prim = lib.graph.prim;
+const DSU = lib.graph.kruskal.DSU;
 
 var buf: [2048]u8 = undefined;
 
@@ -12,18 +12,17 @@ const Point = struct {
 };
 const size: usize = 1000;
 
-pub fn pointDistance(p1: Point, p2: Point) f32 {
-    const dx = @as(f32, @floatFromInt(p1.x - p2.x));
-    const dy = @as(f32, @floatFromInt(p1.y - p2.y));
-    const dz = @as(f32, @floatFromInt(p1.z - p2.z));
-
-    return dx * dx + dy * dy + dz * dz;
+pub fn pointDistance(p1: Point, p2: Point) u128 {
+    const dx = @as(i128, p1.x) - p2.x;
+    const dy = @as(i128, p1.y) - p2.y;
+    const dz = @as(i128, p1.z) - p2.z;
+    return @intCast(dx * dx + dy * dy + dz * dz);
 }
 
 const Connection = struct {
     from: usize,
     to: usize,
-    distance: f32,
+    distance: u128,
 };
 
 fn connectionComparator(context: void, a: Connection, b: Connection) bool {
@@ -42,6 +41,7 @@ pub fn part1(input: []const u8) ![]const u8 {
             if (parts.next()) |y| {
                 if (parts.next()) |z| {
                     const zz = std.mem.trim(u8, z, " \n");
+                    if (numPoints == size) return error.TooManyPoints;
                     points[numPoints] = Point{ .x = try std.fmt.parseInt(i32, x, 10), .y = try std.fmt.parseInt(i32, y, 10), .z = try std.fmt.parseInt(i32, zz, 10) };
                     numPoints += 1;
                 }
@@ -69,7 +69,7 @@ pub fn part1(input: []const u8) ![]const u8 {
     var circuit: [size]usize = @splat(0);
     var numCircuits: usize = 0;
     for (0..maxConnections) |_| {
-        const conn = heap.pop().?;
+        const conn = heap.pop() orelse return error.NotEnoughConnections;
 
         const c1 = circuit[conn.from];
         const c2 = circuit[conn.to];
@@ -102,7 +102,10 @@ pub fn part1(input: []const u8) ![]const u8 {
     var map = std.AutoHashMap(usize, usize).init(allocator);
     defer map.deinit();
     for (0..numPoints) |i| {
-        if (circuit[i] == 0) continue; // Skip points not in any circuit
+        if (circuit[i] == 0) {
+            try map.put(size + i, 1);
+            continue;
+        }
         const entry = try map.getOrPut(circuit[i]);
         if (!entry.found_existing) {
             entry.value_ptr.* = 1;
@@ -139,6 +142,7 @@ pub fn part2(input: []const u8) ![]const u8 {
             if (parts.next()) |y| {
                 if (parts.next()) |z| {
                     const zz = std.mem.trim(u8, z, " \n");
+                    if (numPoints == size) return error.TooManyPoints;
                     points[numPoints] = Point{ .x = try std.fmt.parseInt(i32, x, 10), .y = try std.fmt.parseInt(i32, y, 10), .z = try std.fmt.parseInt(i32, zz, 10) };
                     numPoints += 1;
                 }
@@ -147,15 +151,25 @@ pub fn part2(input: []const u8) ![]const u8 {
     }
 
     const allocator = std.heap.smp_allocator;
-    var mst_edges = try prim.prim_complete(Point, size, allocator, points[0..numPoints], pointDistance);
-    defer mst_edges.deinit(allocator);
-
-    if (mst_edges.items.len == 0) {
-        return std.fmt.bufPrint(&buf, "{d}", .{0}) catch "error";
+    const ConnMinHeap = min_heap.MinHeap(Connection, connectionComparator);
+    var heap = ConnMinHeap.init(allocator, {});
+    defer heap.deinit();
+    for (0..numPoints) |i| {
+        for (i + 1..numPoints) |j| {
+            try heap.push(.{ .from = i, .to = j, .distance = pointDistance(points[i], points[j]) });
+        }
     }
 
-    const last_edge = mst_edges.items[mst_edges.items.len - 1];
-    const p1 = points[last_edge.u];
-    const p2 = points[last_edge.v];
-    return std.fmt.bufPrint(&buf, "{d}", .{p1.x * p2.x}) catch "error";
+    var circuits = try DSU.init(allocator, numPoints);
+    defer circuits.deinit();
+    var remaining = numPoints;
+    while (heap.pop()) |edge| {
+        if (!circuits.conj(edge.from, edge.to)) continue;
+        remaining -= 1;
+        if (remaining == 1) {
+            const product = @as(i64, points[edge.from].x) * points[edge.to].x;
+            return try std.fmt.bufPrint(&buf, "{d}", .{product});
+        }
+    }
+    return error.NotEnoughPoints;
 }

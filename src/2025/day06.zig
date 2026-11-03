@@ -17,7 +17,8 @@ pub fn part1(input: []const u8) ![]const u8 {
 
     var it = std.mem.splitScalar(u8, input, '\n');
     while (it.next()) |line| {
-        if (!std.mem.containsAtLeastScalar(u8, line, 1, '*')) {
+        if (std.mem.trim(u8, line, " \r").len == 0) continue;
+        if (std.mem.indexOfAny(u8, line, "*+") == null) {
             var numit = std.mem.splitScalar(u8, line, ' ');
             var numidx: usize = 0;
             while (numit.next()) |numStr| {

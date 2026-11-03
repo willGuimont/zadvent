@@ -35,9 +35,12 @@ pub fn part2(input: []const u8) ![]const u8 {
             else => return error.InvalidInput,
         };
         const n = try std.fmt.parseInt(i32, s[1..], 10);
-        dial += sign * n;
-        num_zeros += @intCast(@abs(@divFloor(dial, 100)));
-        dial = @mod(dial, 100);
+        num_zeros += @divTrunc(n, 100);
+        const remainder = @mod(n, 100);
+        const next = dial + sign * remainder;
+        if (sign > 0 and next >= 100) num_zeros += 1;
+        if (sign < 0 and dial > 0 and next <= 0) num_zeros += 1;
+        dial = @mod(next, 100);
     }
     return std.fmt.bufPrint(&buf, "{d}", .{num_zeros}) catch "error";
 }

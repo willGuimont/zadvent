@@ -90,11 +90,13 @@ fn findAllPathsDacFft(allocator: std.mem.Allocator, graph: std.StringHashMap(Nod
 }
 
 pub fn part1(input: []const u8) ![]const u8 {
-    const allocator = std.heap.smp_allocator;
+    var arena = std.heap.ArenaAllocator.init(std.heap.smp_allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
     var node_map = std.StringHashMap(Node).init(allocator);
 
     var num_nodes: usize = 0;
-    const slice = input[0 .. input.len - 1];
+    const slice = std.mem.trimEnd(u8, input, "\r\n");
     const first_nl = std.mem.indexOfScalar(u8, slice, '\n') orelse slice.len;
     const first_line = slice[0..first_nl];
     const has_markers = std.mem.eql(u8, first_line, "#part1");
@@ -158,11 +160,13 @@ pub fn part1(input: []const u8) ![]const u8 {
 }
 
 pub fn part2(input: []const u8) ![]const u8 {
-    const allocator = std.heap.smp_allocator;
+    var arena = std.heap.ArenaAllocator.init(std.heap.smp_allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
     var node_map = std.StringHashMap(Node).init(allocator);
 
     var num_nodes: usize = 0;
-    const slice = input[0 .. input.len - 1];
+    const slice = std.mem.trimEnd(u8, input, "\r\n");
     const first_nl = std.mem.indexOfScalar(u8, slice, '\n') orelse slice.len;
     const first_line = slice[0..first_nl];
     const has_markers = std.mem.eql(u8, first_line, "#part1");

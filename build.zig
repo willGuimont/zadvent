@@ -1,6 +1,6 @@
 const std = @import("std");
 
-pub const current_year = "2025";
+pub const current_year = "2026";
 
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});

@@ -25,9 +25,6 @@ pub fn splitOnce(s: []const u8, c: u8) struct { before: []const u8, after: []con
 ///
 /// The returned slice is ordered from most-significant to
 /// least-significant bit of the masked low-N-bit value.
-///
-/// This is useful for lightweight debugging/printing of bitfields
-/// without allocating.
 pub fn toBits(comptime OutBits: type, comptime T: type, value: T) [@bitSizeOf(OutBits)]u8 {
     const N: usize = @bitSizeOf(OutBits);
     comptime std.debug.assert(N > 0 and N <= 64);

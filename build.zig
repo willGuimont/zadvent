@@ -57,7 +57,29 @@ pub fn build(b: *std.Build) void {
     // ZLS check step
     const runner_check = b.addExecutable(.{ .name = "advent-of-code-check", .root_module = runner_mod });
     runner_check.step.dependOn(&write_runner.step);
-    b.step("check", "Check if advent-of-code builds (for ZLS)").dependOn(&runner_check.step);
+    const check_step = b.step("check", "Check if advent-of-code builds (for ZLS)");
+    check_step.dependOn(&runner_check.step);
+
+    // Register every existing day file of the selected year as a module importing `lib`,
+    // regardless of -Ddays, so ZLS can resolve `@import("lib")` in them.
+    if (std.Io.Dir.cwd().openDir(io, b.fmt("src/{s}", .{year_option}), .{ .iterate = true })) |year_dir| {
+        defer year_dir.close(io);
+        var it = year_dir.iterate();
+        while (it.next(io) catch null) |entry| {
+            if (entry.kind != .file or !std.mem.endsWith(u8, entry.name, ".zig")) continue;
+            const check_mod = b.createModule(.{
+                .root_source_file = b.path(b.fmt("src/{s}/{s}", .{ year_option, entry.name })),
+                .target = target,
+                .optimize = optimize,
+            });
+            check_mod.addImport("lib", lib_mod);
+            const check_test = b.addTest(.{
+                .name = b.fmt("check-{s}", .{entry.name[0 .. entry.name.len - 4]}),
+                .root_module = check_mod,
+            });
+            check_step.dependOn(&check_test.step);
+        }
+    } else |_| {}
 
     // Fetch inputs step
     const fetch_step = b.step("fetch-inputs", "Fetch missing Advent of Code inputs");

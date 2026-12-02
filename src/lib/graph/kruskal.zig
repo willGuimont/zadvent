@@ -1,6 +1,6 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
-const graph = @import("graph.zig");
+const graph = @import("core.zig");
 
 pub const Edge = graph.Edge;
 

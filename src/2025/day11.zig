@@ -89,8 +89,9 @@ fn findAllPathsDacFft(allocator: std.mem.Allocator, graph: std.StringHashMap(Nod
     return svr2dac * dac2fft * fft2out + svr2fft * fft2dac * dac2out;
 }
 
-pub fn part1(input: []const u8) ![]const u8 {
-    var arena = std.heap.ArenaAllocator.init(std.heap.smp_allocator);
+pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
+    _ = io;
+    var arena = std.heap.ArenaAllocator.init(gpa);
     defer arena.deinit();
     const allocator = arena.allocator();
     var node_map = std.StringHashMap(Node).init(allocator);
@@ -159,8 +160,9 @@ pub fn part1(input: []const u8) ![]const u8 {
     return std.fmt.bufPrint(&buf, "{d}", .{paths}) catch "error";
 }
 
-pub fn part2(input: []const u8) ![]const u8 {
-    var arena = std.heap.ArenaAllocator.init(std.heap.smp_allocator);
+pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
+    _ = io;
+    var arena = std.heap.ArenaAllocator.init(gpa);
     defer arena.deinit();
     const allocator = arena.allocator();
     var node_map = std.StringHashMap(Node).init(allocator);

@@ -11,12 +11,10 @@ fn lessThanByValue(_: void, a: Entry, b: Entry) bool {
     return a.value < b.value;
 }
 
-pub fn part1(input: []const u8) ![]const u8 {
-    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
-    defer arena.deinit();
-    const allocator = arena.allocator();
+pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
+    _ = io;
 
-    var ids = IdsHashMap.init(allocator);
+    var ids = IdsHashMap.init(gpa);
     defer ids.deinit();
 
     var it = std.mem.splitScalar(u8, input, '\n');
@@ -27,8 +25,8 @@ pub fn part1(input: []const u8) ![]const u8 {
         k.value_ptr.* += 1;
     }
 
-    const entries = try allocator.alloc(Entry, ids.count());
-    defer allocator.free(entries);
+    const entries = try gpa.alloc(Entry, ids.count());
+    defer gpa.free(entries);
 
     var eit = ids.iterator();
     var i: usize = 0;
@@ -47,12 +45,10 @@ pub fn part1(input: []const u8) ![]const u8 {
     return std.fmt.bufPrint(&buf, "{d}", .{result}) catch "error";
 }
 
-pub fn part2(input: []const u8) ![]const u8 {
-    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
-    defer arena.deinit();
-    const allocator = arena.allocator();
+pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
+    _ = io;
 
-    var ids = IdsHashMap.init(allocator);
+    var ids = IdsHashMap.init(gpa);
     defer ids.deinit();
 
     var it = std.mem.splitScalar(u8, input, '\n');
@@ -63,8 +59,8 @@ pub fn part2(input: []const u8) ![]const u8 {
         k.value_ptr.* += 1;
     }
 
-    const entries = try allocator.alloc(Entry, ids.count());
-    defer allocator.free(entries);
+    const entries = try gpa.alloc(Entry, ids.count());
+    defer gpa.free(entries);
 
     var eit = ids.iterator();
     var i: usize = 0;

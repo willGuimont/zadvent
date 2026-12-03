@@ -1,128 +1,98 @@
 const std = @import("std");
 
-/// A generic multi-dimensional array stored as a contiguous block of memory.
+/// A generic N-dimensional array stored as a contiguous block of memory.
 /// Uses row-major ordering for index calculation.
 ///
+/// The rank `N` is known at comptime, so dimensions and indices are plain
+/// `[N]usize` arrays: anonymous literals like `.{ y, x }` coerce directly, and
+/// passing the wrong number of indices is a compile error.
+///
 /// Example usage:
-///   var arr = try MultiDimArray(i32).init(allocator, &[_]usize{3, 4, 5});
+///   var arr = try MultiDimArray(i32, 3).init(allocator, .{ 3, 4, 5 });
 ///   defer arr.deinit();
-///   arr.set(&[_]usize{1, 2, 3}, 42);
-///   const value = arr.get(&[_]usize{1, 2, 3});
-pub fn MultiDimArray(comptime T: type) type {
+///   arr.set(.{ 1, 2, 3 }, 42);
+///   const value = arr.get(.{ 1, 2, 3 });
+pub fn MultiDimArray(comptime T: type, comptime N: usize) type {
+    if (N == 0) @compileError("MultiDimArray requires at least one dimension");
+
     return struct {
         const Self = @This();
+        pub const Index = [N]usize;
 
         data: []T,
-        dims: []usize,
-        strides: []usize,
+        dims: Index,
+        strides: Index,
         allocator: std.mem.Allocator,
 
-        /// Initialize a new multi-dimensional array with the given dimensions.
-        /// All elements are initialized to undefined.
-        pub fn init(allocator: std.mem.Allocator, dimensions: []const usize) !Self {
-            if (dimensions.len == 0) {
-                return error.InvalidDimensions;
-            }
-
-            // Calculate total size
-            var total_size: usize = 1;
-            for (dimensions) |dim| {
-                if (dim == 0) {
-                    return error.InvalidDimensions;
-                }
-                total_size *= dim;
-            }
-
-            const data = try allocator.alloc(T, total_size);
-            const dims = try allocator.dupe(usize, dimensions);
-            const strides = try allocator.alloc(usize, dimensions.len);
-
-            // Calculate strides for each dimension (row-major ordering)
-            var stride: usize = 1;
-            var i = dimensions.len;
+        /// Initialize a new array with the given dimensions.
+        /// All elements are undefined.
+        pub fn init(allocator: std.mem.Allocator, dims: Index) !Self {
+            var strides: Index = undefined;
+            var total: usize = 1;
+            var i: usize = N;
             while (i > 0) {
                 i -= 1;
-                strides[i] = stride;
-                stride *= dimensions[i];
+                if (dims[i] == 0) return error.InvalidDimensions;
+                strides[i] = total;
+                total *= dims[i];
             }
 
-            return Self{
-                .data = data,
+            return .{
+                .data = try allocator.alloc(T, total),
                 .dims = dims,
                 .strides = strides,
                 .allocator = allocator,
             };
         }
 
-        /// Initialize with default values everywhere.
-        pub fn initDefault(allocator: std.mem.Allocator, dimensions: []const usize, default_value: T) !Self {
-            var arr = try Self.init(allocator, dimensions);
-            arr.fill(default_value);
+        /// Initialize with `value` everywhere.
+        pub fn initDefault(allocator: std.mem.Allocator, dims: Index, value: T) !Self {
+            var arr = try Self.init(allocator, dims);
+            arr.fill(value);
             return arr;
         }
 
-        /// Free all allocated memory.
+        /// Free the backing memory. The array must not be used afterwards.
         pub fn deinit(self: *Self) void {
             self.allocator.free(self.data);
-            self.allocator.free(self.dims);
-            self.allocator.free(self.strides);
+            self.* = undefined;
         }
 
-        /// Calculate the flat index from multi-dimensional indices.
-        fn calculateIndex(self: Self, indices: []const usize) usize {
-            std.debug.assert(indices.len == self.dims.len);
+        /// Return an independent copy, allocated with the same allocator.
+        pub fn clone(self: Self) !Self {
+            var copy = self;
+            copy.data = try self.allocator.dupe(T, self.data);
+            return copy;
+        }
 
-            var index: usize = 0;
-            for (indices, 0..) |idx, i| {
-                std.debug.assert(idx < self.dims[i]);
-                index += idx * self.strides[i];
+        /// Flat index into `data` for the given indices.
+        pub fn flatIndex(self: Self, idx: Index) usize {
+            var flat: usize = 0;
+            inline for (0..N) |i| {
+                std.debug.assert(idx[i] < self.dims[i]);
+                flat += idx[i] * self.strides[i];
             }
-            return index;
+            return flat;
         }
 
-        /// Get the value at the specified indices.
-        pub fn get(self: Self, indices: []const usize) T {
-            return self.data[self.calculateIndex(indices)];
-        }
-
-        /// Set the value at the specified indices.
-        pub fn set(self: *Self, indices: []const usize, value: T) void {
-            self.data[self.calculateIndex(indices)] = value;
-        }
-
-        /// Get a pointer to the value at the specified indices.
-        pub fn getPtr(self: *Self, indices: []const usize) *T {
-            return &self.data[self.calculateIndex(indices)];
-        }
-
-        /// Get the value at the specified indices using a tuple/struct.
-        /// Allows convenient syntax like: arr.getAt(.{1, 2, 3})
-        pub fn getAt(self: Self, indices: anytype) T {
-            const indices_array = tupleToArray(indices);
-            return self.get(&indices_array);
-        }
-
-        /// Set the value at the specified indices using a tuple/struct.
-        /// Allows convenient syntax like: arr.setAt(.{1, 2, 3}, value)
-        pub fn setAt(self: *Self, indices: anytype, value: T) void {
-            const indices_array = tupleToArray(indices);
-            self.set(&indices_array, value);
-        }
-
-        /// Get a pointer to the value at the specified indices using a tuple/struct.
-        pub fn getPtrAt(self: *Self, indices: anytype) *T {
-            const indices_array = tupleToArray(indices);
-            return self.getPtr(&indices_array);
-        }
-
-        /// Convert a tuple/struct to an array of indices.
-        fn tupleToArray(indices: anytype) [std.meta.fields(@TypeOf(indices)).len]usize {
-            const fields = std.meta.fields(@TypeOf(indices));
-            var result: [fields.len]usize = undefined;
-            inline for (fields, 0..) |field, i| {
-                result[i] = @field(indices, field.name);
+        /// Whether `idx` is within bounds (signed, so neighbours like `x - 1` can be checked).
+        pub fn inBounds(self: Self, idx: [N]isize) bool {
+            inline for (0..N) |i| {
+                if (idx[i] < 0 or idx[i] >= self.dims[i]) return false;
             }
-            return result;
+            return true;
+        }
+
+        pub fn get(self: Self, idx: Index) T {
+            return self.data[self.flatIndex(idx)];
+        }
+
+        pub fn set(self: *Self, idx: Index, value: T) void {
+            self.data[self.flatIndex(idx)] = value;
+        }
+
+        pub fn getPtr(self: *Self, idx: Index) *T {
+            return &self.data[self.flatIndex(idx)];
         }
 
         /// Fill the entire array with a single value.
@@ -130,77 +100,90 @@ pub fn MultiDimArray(comptime T: type) type {
             @memset(self.data, value);
         }
 
-        /// Get the total number of elements in the array.
+        /// Total number of elements.
         pub fn len(self: Self) usize {
             return self.data.len;
         }
     };
 }
 
+const testing = std.testing;
+
 test "MultiDimArray 2D basic operations" {
-    const allocator = std.testing.allocator;
-
-    var arr = try MultiDimArray(i32).init(allocator, &[_]usize{ 3, 4 });
+    var arr = try MultiDimArray(i32, 2).init(testing.allocator, .{ 3, 4 });
     defer arr.deinit();
 
-    arr.set(&[_]usize{ 0, 0 }, 10);
-    arr.set(&[_]usize{ 1, 2 }, 42);
-    arr.set(&[_]usize{ 2, 3 }, 99);
+    arr.set(.{ 0, 0 }, 10);
+    arr.set(.{ 1, 2 }, 42);
+    arr.set(.{ 2, 3 }, 99);
 
-    try std.testing.expectEqual(@as(i32, 10), arr.get(&[_]usize{ 0, 0 }));
-    try std.testing.expectEqual(@as(i32, 42), arr.get(&[_]usize{ 1, 2 }));
-    try std.testing.expectEqual(@as(i32, 99), arr.get(&[_]usize{ 2, 3 }));
+    try testing.expectEqual(10, arr.get(.{ 0, 0 }));
+    try testing.expectEqual(42, arr.get(.{ 1, 2 }));
+    try testing.expectEqual(99, arr.get(.{ 2, 3 }));
+    try testing.expectEqual(12, arr.len());
 }
 
-test "MultiDimArray 3D with tuple syntax" {
-    const allocator = std.testing.allocator;
-
-    var arr = try MultiDimArray(i32).init(allocator, &[_]usize{ 2, 3, 4 });
+test "MultiDimArray 3D row-major layout" {
+    var arr = try MultiDimArray(i32, 3).init(testing.allocator, .{ 2, 3, 4 });
     defer arr.deinit();
 
-    arr.setAt(.{ 0, 0, 0 }, 1);
-    arr.setAt(.{ 1, 2, 3 }, 123);
+    arr.set(.{ 0, 0, 0 }, 1);
+    arr.set(.{ 1, 2, 3 }, 123);
 
-    try std.testing.expectEqual(@as(i32, 1), arr.getAt(.{ 0, 0, 0 }));
-    try std.testing.expectEqual(@as(i32, 123), arr.getAt(.{ 1, 2, 3 }));
+    try testing.expectEqual(1, arr.get(.{ 0, 0, 0 }));
+    try testing.expectEqual(123, arr.get(.{ 1, 2, 3 }));
+    try testing.expectEqual(23, arr.flatIndex(.{ 1, 2, 3 }));
+    try testing.expectEqual(123, arr.data[23]);
 }
 
-test "MultiDimArray fill" {
-    const allocator = std.testing.allocator;
-
-    var arr = try MultiDimArray(i32).init(allocator, &[_]usize{ 2, 3 });
+test "MultiDimArray runtime indices" {
+    var arr = try MultiDimArray(usize, 2).init(testing.allocator, .{ 2, 3 });
     defer arr.deinit();
+
+    for (0..2) |i| for (0..3) |j| arr.set(.{ i, j }, i * 10 + j);
+    for (0..2) |i| for (0..3) |j| try testing.expectEqual(i * 10 + j, arr.get(.{ i, j }));
+}
+
+test "MultiDimArray fill and initDefault" {
+    var arr = try MultiDimArray(usize, 2).initDefault(testing.allocator, .{ 2, 3 }, 99);
+    defer arr.deinit();
+    for (arr.data) |v| try testing.expectEqual(99, v);
 
     arr.fill(7);
-
-    for (0..2) |i| {
-        for (0..3) |j| {
-            try std.testing.expectEqual(@as(i32, 7), arr.get(&[_]usize{ i, j }));
-        }
-    }
+    for (arr.data) |v| try testing.expectEqual(7, v);
 }
 
 test "MultiDimArray pointer modification" {
-    const allocator = std.testing.allocator;
-
-    var arr = try MultiDimArray(i32).init(allocator, &[_]usize{ 2, 2 });
+    var arr = try MultiDimArray(i32, 2).init(testing.allocator, .{ 2, 2 });
     defer arr.deinit();
 
-    const ptr = arr.getPtr(&[_]usize{ 1, 1 });
-    ptr.* = 55;
-
-    try std.testing.expectEqual(@as(i32, 55), arr.get(&[_]usize{ 1, 1 }));
+    arr.getPtr(.{ 1, 1 }).* = 55;
+    try testing.expectEqual(55, arr.get(.{ 1, 1 }));
 }
 
-test "MultiDimArray initDefault" {
-    const allocator = std.testing.allocator;
-
-    var arr = try MultiDimArray(usize).initDefault(allocator, &[_]usize{ 2, 3 }, 99);
+test "MultiDimArray clone is independent" {
+    var arr = try MultiDimArray(i32, 2).initDefault(testing.allocator, .{ 2, 2 }, 1);
     defer arr.deinit();
 
-    for (0..2) |i| {
-        for (0..3) |j| {
-            try std.testing.expectEqual(@as(usize, 99), arr.get(&[_]usize{ i, j }));
-        }
-    }
+    var copy = try arr.clone();
+    defer copy.deinit();
+
+    copy.set(.{ 0, 1 }, 5);
+    try testing.expectEqual(1, arr.get(.{ 0, 1 }));
+    try testing.expectEqual(5, copy.get(.{ 0, 1 }));
+}
+
+test "MultiDimArray inBounds" {
+    var arr = try MultiDimArray(u8, 2).init(testing.allocator, .{ 2, 3 });
+    defer arr.deinit();
+
+    try testing.expect(arr.inBounds(.{ 0, 0 }));
+    try testing.expect(arr.inBounds(.{ 1, 2 }));
+    try testing.expect(!arr.inBounds(.{ -1, 0 }));
+    try testing.expect(!arr.inBounds(.{ 2, 0 }));
+    try testing.expect(!arr.inBounds(.{ 0, 3 }));
+}
+
+test "MultiDimArray rejects zero dimension" {
+    try testing.expectError(error.InvalidDimensions, MultiDimArray(u8, 2).init(testing.allocator, .{ 0, 3 }));
 }

@@ -1,5 +1,5 @@
 const std = @import("std");
-const multimdim_array = @import("../ds/multidim_array.zig");
+const multidim_array = @import("../ds/multidim_array.zig");
 
 /// All-pairs shortest paths using the Floyd–Warshall algorithm.
 ///
@@ -19,7 +19,7 @@ const multimdim_array = @import("../ds/multidim_array.zig");
 pub fn FloydWarshall(comptime Weight: type) type {
     return struct {
         const Self = @This();
-        const Array = multimdim_array.MultiDimArray(Weight);
+        const Array = multidim_array.MultiDimArray(Weight, 2);
         pub const Inf: Weight = blk: {
             const ti = @typeInfo(Weight);
             switch (ti) {
@@ -39,7 +39,7 @@ pub fn FloydWarshall(comptime Weight: type) type {
         pub fn init(allocator: std.mem.Allocator, size: usize) !Self {
             return Self{
                 .size = size,
-                .weights = try Array.initDefault(allocator, &[_]usize{ size, size }, Inf),
+                .weights = try Array.initDefault(allocator, .{ size, size }, Inf),
                 .distances = null,
                 .allocator = allocator,
             };
@@ -48,16 +48,20 @@ pub fn FloydWarshall(comptime Weight: type) type {
         /// Free all internal buffers. The graph must not be used afterwards.
         pub fn deinit(self: *Self) void {
             self.weights.deinit();
-            if (self.distances) |*distances| {
-                distances.deinit();
-            }
+            self.invalidate();
+        }
+
+        /// Drop the cached distance matrix, if any.
+        fn invalidate(self: *Self) void {
+            if (self.distances) |*distances| distances.deinit();
+            self.distances = null;
         }
 
         /// Add or update a directed edge `from -> to` with the given weight.
         /// Invalidates any previously computed distance matrix.
         pub fn addEdge(self: *Self, from: Index, to: Index, weight: Weight) !void {
-            self.weights.setAt(.{ from, to }, weight);
-            self.distances = null;
+            self.weights.set(.{ from, to }, weight);
+            self.invalidate();
         }
 
         /// Add or update an undirected edge between `from` and `to`.
@@ -69,8 +73,8 @@ pub fn FloydWarshall(comptime Weight: type) type {
         /// Remove the directed edge `from -> to` (mark as unreachable).
         /// Invalidates any previously computed distance matrix.
         pub fn removeEdge(self: *Self, from: Index, to: Index) !void {
-            self.weights.setAt(.{ from, to }, Inf);
-            self.distances = null;
+            self.weights.set(.{ from, to }, Inf);
+            self.invalidate();
         }
 
         /// Remove both directions of an undirected edge between `from` and `to`.
@@ -85,14 +89,13 @@ pub fn FloydWarshall(comptime Weight: type) type {
         /// the cached distances. If no path exists, returns `Inf`.
         pub fn distanceBetween(self: *Self, from: Index, to: Index) !Weight {
             try self.run();
-            const distances = self.distances.?;
-            return distances.getAt(.{ from, to });
+            return self.distances.?.get(.{ from, to });
         }
 
         /// Return whether there is an explicit edge `from -> to` in the
         /// underlying adjacency matrix (ignores paths via other nodes).
         pub fn hasEdge(self: *Self, from: Index, to: Index) bool {
-            return self.weights.getAt(.{ from, to }) != Inf;
+            return self.weights.get(.{ from, to }) != Inf;
         }
 
         /// Return whether there exists any path from `from` to `to`.
@@ -109,28 +112,19 @@ pub fn FloydWarshall(comptime Weight: type) type {
         pub fn run(self: *Self) !void {
             if (self.distances != null) return;
             const n = self.size;
-            var distances = try Array.init(self.allocator, &[_]usize{ n, n });
+            var distances = try self.weights.clone();
             for (0..n) |i| {
-                for (0..n) |j| {
-                    const pos = .{ i, j };
-                    distances.setAt(pos, self.weights.getAt(pos));
-                }
-            }
-            for (0..n) |i| {
-                distances.setAt(.{ i, i }, 0);
+                distances.set(.{ i, i }, 0);
             }
 
             for (0..n) |k| { // Intermediate node
                 for (0..n) |i| { // Starting node
-                    const start_to_inter = .{ i, k };
-                    const start_to_inter_weight = distances.getAt(start_to_inter);
+                    const start_to_inter_weight = distances.get(.{ i, k });
                     for (0..n) |j| { // Ending node
-                        const start_to_end = .{ i, j };
-                        const inter_to_end = .{ k, j };
-                        const start_to_end_weight = distances.getAt(start_to_end);
-                        const inter_to_end_weight = distances.getAt(inter_to_end);
+                        const start_to_end_weight = distances.get(.{ i, j });
+                        const inter_to_end_weight = distances.get(.{ k, j });
                         const other_path_weight = if (start_to_inter_weight == Inf or inter_to_end_weight == Inf) Inf else start_to_inter_weight + inter_to_end_weight;
-                        distances.setAt(start_to_end, @min(start_to_end_weight, other_path_weight));
+                        distances.set(.{ i, j }, @min(start_to_end_weight, other_path_weight));
                     }
                 }
             }
@@ -188,4 +182,19 @@ test "FloydWarshall disconnected components have no path" {
 
     try std.testing.expectEqual(Inf, dist_0_2);
     try std.testing.expectEqual(Inf, dist_1_3);
+}
+
+test "FloydWarshall mutating after run recomputes without leaking" {
+    var graph = try FloydWarshall(u32).init(std.testing.allocator, 3);
+    defer graph.deinit();
+
+    try graph.addEdge(0, 1, 4);
+    try graph.addEdge(1, 2, 4);
+    try std.testing.expectEqual(@as(u32, 8), try graph.distanceBetween(0, 2));
+
+    try graph.addEdge(0, 2, 3);
+    try std.testing.expectEqual(@as(u32, 3), try graph.distanceBetween(0, 2));
+
+    try graph.removeEdge(0, 2);
+    try std.testing.expectEqual(@as(u32, 8), try graph.distanceBetween(0, 2));
 }

@@ -30,7 +30,8 @@ fn connectionComparator(context: void, a: Connection, b: Connection) bool {
     return a.distance < b.distance;
 }
 
-pub fn part1(input: []const u8) ![]const u8 {
+pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
+    _ = io;
     var points: [size]Point = @splat(.{ .x = 0, .y = 0, .z = 0 });
     var numPoints: usize = 0;
 
@@ -48,7 +49,7 @@ pub fn part1(input: []const u8) ![]const u8 {
             }
         }
     }
-    const allocator = std.heap.smp_allocator;
+    const allocator = gpa;
 
     const ConnMinHeap = min_heap.MinHeap(Connection, connectionComparator);
     var heap = ConnMinHeap.init(allocator, {});
@@ -131,7 +132,8 @@ pub fn part1(input: []const u8) ![]const u8 {
     return std.fmt.bufPrint(&buf, "{d}", .{top1 * top2 * top3}) catch "error";
 }
 
-pub fn part2(input: []const u8) ![]const u8 {
+pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
+    _ = io;
     var points: [size]Point = @splat(.{ .x = 0, .y = 0, .z = 0 });
     var numPoints: usize = 0;
 
@@ -150,7 +152,7 @@ pub fn part2(input: []const u8) ![]const u8 {
         }
     }
 
-    const allocator = std.heap.smp_allocator;
+    const allocator = gpa;
     const ConnMinHeap = min_heap.MinHeap(Connection, connectionComparator);
     var heap = ConnMinHeap.init(allocator, {});
     defer heap.deinit();

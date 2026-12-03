@@ -128,13 +128,17 @@ pub fn build(b: *std.Build) void {
                 \\
                 \\var buf: [2048]u8 = undefined;
                 \\
-                \\pub fn part1(input: []const u8) ![]const u8 {
+                \\pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
+                \\    _ = io;
+                \\    _ = gpa;
                 \\    _ = input;
                 \\    // Your solution here
                 \\    return std.fmt.bufPrint(&buf, "not implemented: {d}", .{0}) catch "error";
                 \\}
                 \\
-                \\pub fn part2(input: []const u8) ![]const u8 {
+                \\pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
+                \\    _ = io;
+                \\    _ = gpa;
                 \\    _ = input;
                 \\    // Your solution here
                 \\    return std.fmt.bufPrint(&buf, "not implemented: {d}", .{0}) catch "error";
@@ -222,7 +226,7 @@ fn emitPart(buf: *std.ArrayList(u8), gpa: std.mem.Allocator, comptime part: u8, 
     buf.print(gpa, "    if (@hasDecl(day{d}, \"part{s}\")) {{\n", .{ d, part_str }) catch unreachable;
     buf.print(gpa, "        if (RUN_EXAMPLE and example_{d}.len > 0) {{\n", .{d}) catch unreachable;
     buf.appendSlice(gpa, "            const start_ex: i96 = if (USE_TIMER) std.Io.Timestamp.now(io, .awake).nanoseconds else 0;\n") catch unreachable;
-    buf.print(gpa, "            if (day{d}.part{s}(example_{d})) |res_ex| {{\n", .{ d, part_str, d }) catch unreachable;
+    buf.print(gpa, "            if (day{d}.part{s}(io, gpa, example_{d})) |res_ex| {{\n", .{ d, part_str, d }) catch unreachable;
     buf.appendSlice(gpa, "                const dur_ex: i96 = if (USE_TIMER) (std.Io.Timestamp.now(io, .awake).nanoseconds - start_ex) else 0;\n") catch unreachable;
     buf.appendSlice(gpa, "                const pre_ex = if (USE_COLOR) COLOR_GREEN else \"\";\n") catch unreachable;
     buf.appendSlice(gpa, "                const post_ex = if (USE_COLOR) COLOR_RESET else \"\";\n") catch unreachable;
@@ -233,7 +237,7 @@ fn emitPart(buf: *std.ArrayList(u8), gpa: std.mem.Allocator, comptime part: u8, 
     buf.appendSlice(gpa, "        }\n") catch unreachable;
     buf.appendSlice(gpa, "        if (RUN_REAL) {\n") catch unreachable;
     buf.appendSlice(gpa, "            const start: i96 = if (USE_TIMER) std.Io.Timestamp.now(io, .awake).nanoseconds else 0;\n") catch unreachable;
-    buf.print(gpa, "            const res = try day{d}.part{s}(real_{d});\n", .{ d, part_str, d }) catch unreachable;
+    buf.print(gpa, "            const res = try day{d}.part{s}(io, gpa, real_{d});\n", .{ d, part_str, d }) catch unreachable;
     buf.appendSlice(gpa, "            const dur: i96 = if (USE_TIMER) (std.Io.Timestamp.now(io, .awake).nanoseconds - start) else 0;\n") catch unreachable;
     buf.appendSlice(gpa, "            const pre = if (USE_COLOR) COLOR_RED else \"\";\n") catch unreachable;
     buf.appendSlice(gpa, "            const post = if (USE_COLOR) COLOR_RESET else \"\";\n") catch unreachable;

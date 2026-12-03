@@ -8,7 +8,9 @@ var buf: [2048]u8 = undefined;
 const size: usize = 497;
 const Point = struct { x: i64, y: i64 };
 
-pub fn part1(input: []const u8) ![]const u8 {
+pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
+    _ = io;
+    _ = gpa;
     var points: [size]Point = undefined;
     var it = std.mem.splitScalar(u8, input[0 .. input.len - 1], '\n');
     var num_points: usize = 0;
@@ -31,7 +33,9 @@ pub fn part1(input: []const u8) ![]const u8 {
     return std.fmt.bufPrint(&buf, "{d}", .{max_area}) catch "error";
 }
 
-pub fn part2(input: []const u8) ![]const u8 {
+pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
+    _ = io;
+    _ = gpa;
     var points: [size]Point = undefined;
     var it = std.mem.splitScalar(u8, input[0 .. input.len - 1], '\n');
     var num_points: usize = 0;

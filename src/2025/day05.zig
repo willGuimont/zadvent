@@ -10,7 +10,9 @@ const Range = struct {
     valid: bool,
 };
 
-pub fn part1(input: []const u8) ![]const u8 {
+pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
+    _ = io;
+    _ = gpa;
     var ranges: [size]Range = undefined;
     var it = std.mem.splitScalar(u8, input[0 .. input.len - 1], '\n');
     var range_count: usize = 0;
@@ -75,7 +77,9 @@ pub fn combineRanges(ranges: []Range) void {
     }
 }
 
-pub fn part2(input: []const u8) ![]const u8 {
+pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
+    _ = io;
+    _ = gpa;
     var ranges: [size]Range = undefined;
     var it = std.mem.splitScalar(u8, input[0 .. input.len - 1], '\n');
     var range_count: usize = 0;

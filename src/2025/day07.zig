@@ -3,7 +3,9 @@ const std = @import("std");
 var buf: [2048]u8 = undefined;
 const size: usize = 143;
 
-pub fn part1(input: []const u8) ![]const u8 {
+pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
+    _ = io;
+    _ = gpa;
     var world: [size][size]u8 = undefined;
     var actual_size: usize = 0;
 
@@ -40,7 +42,9 @@ pub fn part1(input: []const u8) ![]const u8 {
     return std.fmt.bufPrint(&buf, "{d}", .{num_splits}) catch "error";
 }
 
-pub fn part2(input: []const u8) ![]const u8 {
+pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
+    _ = io;
+    _ = gpa;
     var world: [size][size]u8 = undefined;
     var actual_size: usize = 0;
 

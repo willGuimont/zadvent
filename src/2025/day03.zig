@@ -34,10 +34,14 @@ pub fn solve(input: []const u8, comptime n: usize) ![]const u8 {
     return std.fmt.bufPrint(&buf, "{d}", .{total_jolts}) catch "error";
 }
 
-pub fn part1(input: []const u8) ![]const u8 {
+pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
+    _ = io;
+    _ = gpa;
     return try solve(input, 2);
 }
 
-pub fn part2(input: []const u8) ![]const u8 {
+pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
+    _ = io;
+    _ = gpa;
     return try solve(input, 12);
 }

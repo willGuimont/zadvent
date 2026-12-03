@@ -9,7 +9,9 @@ const size = 1000;
 const max_num_lines = 5;
 const width = 3753;
 
-pub fn part1(input: []const u8) ![]const u8 {
+pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
+    _ = io;
+    _ = gpa;
     var nums: [max_num_lines][size]usize = undefined;
     var ops: [size]Operator = undefined;
     var opidx: usize = 0;
@@ -64,7 +66,9 @@ pub fn part1(input: []const u8) ![]const u8 {
     return std.fmt.bufPrint(&buf, "{d}", .{result}) catch "error";
 }
 
-pub fn part2(input: []const u8) ![]const u8 {
+pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
+    _ = io;
+    _ = gpa;
     var buffer: [max_num_lines][width]u8 = undefined;
     var num_lines: usize = 0;
     var max_width: usize = 0;

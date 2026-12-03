@@ -1,12 +1,10 @@
 const std = @import("std");
 
-/// Basic 2D vector used by collision helpers.
 pub const Vec2 = struct {
     x: f32,
     y: f32,
 };
 
-/// Basic 3D vector used by collision helpers.
 pub const Vec3 = struct {
     x: f32,
     y: f32,

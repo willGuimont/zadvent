@@ -2,7 +2,9 @@ const std = @import("std");
 
 var buf: [2048]u8 = undefined;
 
-pub fn part1(input: []const u8) ![]const u8 {
+pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
+    _ = io;
+    _ = gpa;
     var dial: i32 = 50;
     var num_zeros: i32 = 0;
     var it = std.mem.splitScalar(u8, input, '\n');
@@ -23,7 +25,9 @@ pub fn part1(input: []const u8) ![]const u8 {
     return std.fmt.bufPrint(&buf, "{d}", .{num_zeros}) catch "error";
 }
 
-pub fn part2(input: []const u8) ![]const u8 {
+pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
+    _ = io;
+    _ = gpa;
     var dial: i32 = 50;
     var num_zeros: i32 = 0;
     var it = std.mem.splitScalar(u8, input, '\n');

@@ -69,7 +69,9 @@ fn minPresses(target_mask: usize, buttons: []const usize, num_lights: usize) !us
     return ProblemError.Unsolvable;
 }
 
-pub fn part1(input: []const u8) ![]const u8 {
+pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
+    _ = io;
+    _ = gpa;
     var result: usize = 0;
 
     var it = std.mem.splitScalar(u8, input[0 .. input.len - 1], '\n');
@@ -357,8 +359,9 @@ fn solveLine(line: []const u8) !usize {
     }
 }
 
-pub fn part2(input: []const u8) ![]const u8 {
-    const allocator = std.heap.smp_allocator;
+pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
+    _ = io;
+    const allocator = gpa;
 
     var lines = try std.ArrayList([]const u8).initCapacity(allocator, max_num_machines);
     defer lines.deinit(allocator);

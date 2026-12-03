@@ -22,7 +22,9 @@ const waypoint_map = std.StaticStringMap(usize).initComptime(.{
 var str: [1]u8 = @splat(0);
 const waypoints_farthest: []const u8 = "rvbgyo";
 
-pub fn part1(input: []const u8) ![]const u8 {
+pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
+    _ = io;
+    _ = gpa;
     var pos: usize = 0;
     var dist: usize = 0;
     for (input) |c| {
@@ -39,12 +41,11 @@ pub fn part1(input: []const u8) ![]const u8 {
     return std.fmt.bufPrint(&buf, "{d}", .{dist}) catch "error";
 }
 
-pub fn part2(input: []const u8) ![]const u8 {
-    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
-    defer arena.deinit();
-    const allocator = arena.allocator();
+pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
+    _ = io;
 
-    var moves = std.AutoHashMap(u8, usize).init(allocator);
+    var moves = std.AutoHashMap(u8, usize).init(gpa);
+    defer moves.deinit();
     for (input) |i| {
         const entry = try moves.getOrPutValue(i, 0);
         entry.value_ptr.* += 1;

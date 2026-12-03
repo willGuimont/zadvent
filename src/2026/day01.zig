@@ -1,4 +1,5 @@
 const std = @import("std");
+const arrays = @import("lib").algo.arrays;
 
 var buf: [2048]u8 = undefined;
 const IdsHashMap = std.AutoHashMap(u64, u64);
@@ -6,6 +7,10 @@ const Entry = struct {
     key: u64,
     value: u64,
 };
+
+fn greaterThanByValue(_: void, a: Entry, b: Entry) bool {
+    return a.value > b.value;
+}
 
 fn lessThanByValue(_: void, a: Entry, b: Entry) bool {
     return a.value < b.value;
@@ -34,13 +39,8 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
         entries[i] = .{ .key = kv.key_ptr.*, .value = kv.value_ptr.* };
     }
 
-    std.mem.sort(Entry, entries, {}, lessThanByValue);
-
-    const count = entries.len;
-    const m1 = entries[count - 1].key;
-    const m2 = entries[count - 2].key;
-    const m3 = entries[count - 3].key;
-    const result = m1 * m2 * m3;
+    const top_k = arrays.quickselect(Entry, entries, 3, {}, greaterThanByValue);
+    const result = top_k[0].key * top_k[1].key * top_k[2].key;
 
     return std.fmt.bufPrint(&buf, "{d}", .{result}) catch "error";
 }
@@ -68,12 +68,8 @@ pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
         entries[i] = .{ .key = kv.key_ptr.*, .value = kv.value_ptr.* };
     }
 
-    std.mem.sort(Entry, entries, {}, lessThanByValue);
-
-    const m1 = entries[0].key;
-    const m2 = entries[1].key;
-    const m3 = entries[2].key;
-    const result = m1 * m2 * m3;
+    const top_k = arrays.quickselect(Entry, entries, 3, {}, lessThanByValue);
+    const result = top_k[0].key * top_k[1].key * top_k[2].key;
 
     return std.fmt.bufPrint(&buf, "{d}", .{result}) catch "error";
 }

@@ -6,3 +6,7 @@ pub const Edge = core.Edge;
 pub const floyd_warshall = @import("graph/floyd_warshall.zig");
 pub const kruskal = @import("graph/kruskal.zig");
 pub const prim = @import("graph/prim.zig");
+
+test {
+    @import("std").testing.refAllDecls(@This());
+}

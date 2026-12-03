@@ -3,14 +3,6 @@ const std = @import("std");
 var buf: [2048]u8 = undefined;
 
 const waypoints: []const u8 = "roygbv";
-// g(3) to v(5): g -> b -> v                     (total 2)
-// 2 = 5 - 3
-// g(3) to r(0): g -> b -> v -> r                (total 3)
-// 3 = 6 - 3 + 0
-// g(3) to o(1): g -> b -> v -> r -> o           (total 4)
-// 4 = 6 - 3 + 1
-// g(3) to g(3): g -> b -> v -> r -> o -> y -> g (total 6)
-// 6 = 6 - 3 + 3
 const waypoint_map = std.StaticStringMap(usize).initComptime(.{
     .{ "r", 0 },
     .{ "o", 1 },
@@ -53,6 +45,8 @@ pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
 
     var dist: usize = 0;
     var pos: usize = 0;
+    // Visit in order s.t. we move the more we can on command transition
+    // starting at r
     for (waypoints_farthest) |w| {
         var num_moves = moves.get(w) orelse 0;
         // First move

@@ -1,5 +1,6 @@
 const std = @import("std");
 
+pub const algo = @import("lib/algo_mod.zig");
 pub const ds = @import("lib/ds_mod.zig");
 pub const graph = @import("lib/graph_mod.zig");
 pub const io_pool = @import("lib/io_pool.zig");

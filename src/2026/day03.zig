@@ -14,7 +14,7 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
     _ = io;
     var forest: [max_tree]Vec2 = undefined;
     var tree_count: usize = 0;
-    var trees = std.AutoHashMap(Vec2, usize).init(gpa);
+    var trees = std.AutoHashMap(Vec2, void).init(gpa);
     defer trees.deinit();
 
     var itrow = std.mem.splitScalar(u8, input[0 .. input.len - 1], '\n');
@@ -24,7 +24,7 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
             if (c == '#') {
                 const pos: Vec2 = .{ .x = @intCast(irow), .y = @intCast(icol) };
                 forest[tree_count] = pos;
-                try trees.put(pos, tree_count);
+                try trees.put(pos, {});
                 tree_count += 1;
             }
         }
@@ -40,18 +40,19 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
 
             // Avoid 0 width or 0 height squares
             if (p1.x == p2.x or p1.y == p2.y) continue;
-            const dx = @abs(p2.x - p1.x);
-            const dy = @abs(p2.y - p1.y);
+            const dx = p2.x - p1.x;
+            const dy = p2.y - p1.y;
+
+            // Avoid counting squares multiple times, only topleft-bottomright
+            if (dx < 0 or dy < 0) continue;
             // Ensure square
             if (dx != dy) continue;
 
             const p3: Vec2 = .{ .x = p1.x, .y = p2.y };
-            const t3 = trees.get(p3) orelse continue;
-            if (t3 > j) continue; // Avoid counting squares multiple times
+            if (!trees.contains(p3)) continue;
 
             const p4: Vec2 = .{ .x = p2.x, .y = p1.y };
-            const t4 = trees.get(p4) orelse continue;
-            if (t4 > j) continue; // Avoid counting squares multiple times
+            if (!trees.contains(p4)) continue;
 
             num_squares += 1;
         }
@@ -64,7 +65,7 @@ pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
     _ = io;
     var forest: [max_tree]Vec2 = undefined;
     var tree_count: usize = 0;
-    var trees = std.AutoHashMap(Vec2, usize).init(gpa);
+    var trees = std.AutoHashMap(Vec2, void).init(gpa);
     defer trees.deinit();
 
     var itrow = std.mem.splitScalar(u8, input[0 .. input.len - 1], '\n');
@@ -74,7 +75,7 @@ pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
             if (c == '#') {
                 const pos: Vec2 = .{ .x = @intCast(irow), .y = @intCast(icol) };
                 forest[tree_count] = pos;
-                try trees.put(pos, tree_count);
+                try trees.put(pos, {});
                 tree_count += 1;
             }
         }
@@ -88,16 +89,17 @@ pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
 
             const dx: i32 = p2.x - p1.x;
             const dy: i32 = p2.y - p1.y;
+            // Avoid counting squares multiple times
+            // dx <= to avoid axis-aligned squares (for those we want topleft and bottomright, and not topleft and topright (dx = 0))
+            if (dx <= 0 or dy < 0) continue;
 
             // Find p3 with perpendicular delta
             const p3: Vec2 = .{ .x = p1.x - dy, .y = p1.y + dx };
-            const t3 = trees.get(p3) orelse continue;
-            if (t3 > j) continue; // Avoid counting squares multiple times
+            if (!trees.contains(p3)) continue;
 
             // Then find p4 by adding delta to p3
             const p4: Vec2 = .{ .x = p3.x + dx, .y = p3.y + dy };
-            const t4 = trees.get(p4) orelse continue;
-            if (t4 > j) continue; // Avoid counting squares multiple times
+            if (!trees.contains(p4)) continue;
 
             num_squares += 1;
         }

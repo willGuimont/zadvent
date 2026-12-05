@@ -30,6 +30,16 @@ pub fn Queue(comptime Child: type) type {
             };
         }
 
+        /// Free all remaining nodes. The queue must not be used afterwards.
+        pub fn deinit(self: *Self) void {
+            var node = self.start;
+            while (node) |n| {
+                node = n.next;
+                self.allocator.destroy(n);
+            }
+            self.* = undefined;
+        }
+
         /// Return true if the queue currently holds no elements.
         pub fn isEmpty(self: *const Self) bool {
             return self.start == null;
@@ -192,4 +202,14 @@ test "array queue initCapacity" {
     try std.testing.expectEqual(int_queue.dequeue(), 2);
     try std.testing.expectEqual(int_queue.dequeue(), 3);
     try std.testing.expectEqual(int_queue.dequeue(), null);
+}
+
+test "queue deinit frees remaining nodes" {
+    var int_queue = Queue(i32).init(std.testing.allocator);
+    defer int_queue.deinit();
+
+    try int_queue.enqueue(1);
+    try int_queue.enqueue(2);
+    try int_queue.enqueue(3);
+    try std.testing.expectEqual(int_queue.dequeue(), 1);
 }

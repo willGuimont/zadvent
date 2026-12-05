@@ -62,6 +62,9 @@ pub fn build(b: *std.Build) void {
 
     // Register every existing day file of the selected year as a module importing `lib`,
     // regardless of -Ddays, so ZLS can resolve `@import("lib")` in them.
+    // Zig caches the configure phase; declare the directory listing as an input so
+    // adding a new dayNN.zig re-runs configuration instead of reusing a stale one.
+    b.dependOnDirectoryContents(b.path(b.fmt("src/{s}", .{year_option})));
     if (std.Io.Dir.cwd().openDir(io, b.fmt("src/{s}", .{year_option}), .{ .iterate = true })) |year_dir| {
         defer year_dir.close(io);
         var it = year_dir.iterate();

@@ -42,21 +42,14 @@ pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
     _ = io;
     _ = gpa;
 
-    var writing_pos: usize = 0;
     var full_input: [20000]u8 = undefined;
-    var it = std.mem.splitScalar(u8, input, '\n');
-    while (it.next()) |line| {
-        if (line.len == 0) continue;
-        for (line) |c| {
-            full_input[writing_pos] = c;
-            writing_pos += 1;
-        }
-    }
+    const delta = std.mem.replace(u8, input, "\n", "", &full_input);
+    const clean_input = full_input[0..input.len - delta];
 
     var output: usize = 0;
     inst_for: for (1..max_code_full + 1) |n| {
         var instructions: [max_len_full]u8 = @splat('?');
-        for (full_input[0..writing_pos], 0..) |c, i| {
+        for (clean_input, 0..) |c, i| {
             if (c == '?') continue;
             const ii = i % n;
             const inst = instructions[ii];

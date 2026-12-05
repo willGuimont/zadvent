@@ -27,6 +27,16 @@ pub fn Stack(comptime Child: type) type {
             };
         }
 
+        /// Free all remaining nodes. The stack must not be used afterwards.
+        pub fn deinit(self: *Self) void {
+            var node = self.top;
+            while (node) |n| {
+                node = n.next;
+                self.allocator.destroy(n);
+            }
+            self.* = undefined;
+        }
+
         /// Return true if the stack currently holds no elements.
         pub fn isEmpty(self: *const Self) bool {
             return self.top == null;
@@ -168,4 +178,14 @@ test "array stack initCapacity" {
     try std.testing.expectEqual(int_stack.pop(), 2);
     try std.testing.expectEqual(int_stack.pop(), 1);
     try std.testing.expectEqual(int_stack.pop(), null);
+}
+
+test "stack deinit frees remaining nodes" {
+    var int_stack = Stack(i32).init(std.testing.allocator);
+    defer int_stack.deinit();
+
+    try int_stack.push(1);
+    try int_stack.push(2);
+    try int_stack.push(3);
+    try std.testing.expectEqual(int_stack.pop(), 3);
 }

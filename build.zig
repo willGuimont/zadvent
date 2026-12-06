@@ -217,8 +217,8 @@ fn buildRunnerSource(gpa: std.mem.Allocator, year: []const u8, days: []usize, us
 
     buf.appendSlice(gpa, "    if (USE_TIMER) {\n") catch unreachable;
     buf.appendSlice(gpa, "        const total_ns: i96 = std.Io.Timestamp.now(io, .awake).nanoseconds - TOTAL_START;\n") catch unreachable;
-    buf.appendSlice(gpa, "        const total_ms: u64 = @as(u64, @intCast(@divTrunc(total_ns, std.time.ns_per_ms)));\n") catch unreachable;
-    buf.appendSlice(gpa, "        std.debug.print(\"Total time: {d}ms\\n\", .{total_ms});\n") catch unreachable;
+    buf.appendSlice(gpa, "        const total_ms: f64 = @as(f64, @floatFromInt(total_ns)) / std.time.ns_per_ms;\n") catch unreachable;
+    buf.appendSlice(gpa, "        std.debug.print(\"Total time: {d:.1}ms\\n\", .{total_ms});\n") catch unreachable;
     buf.appendSlice(gpa, "    }\n}\n") catch unreachable;
 
     return buf.toOwnedSlice(gpa) catch unreachable;

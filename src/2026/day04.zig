@@ -44,7 +44,7 @@ pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
 
     var full_input: [20000]u8 = undefined;
     const delta = std.mem.replace(u8, input, "\n", "", &full_input);
-    const clean_input = full_input[0..input.len - delta];
+    const clean_input = full_input[0 .. input.len - delta];
 
     var output: usize = 0;
     inst_for: for (1..max_code_full + 1) |n| {

@@ -45,7 +45,6 @@ pub fn FloydWarshall(comptime Weight: type) type {
             };
         }
 
-        /// Free all internal buffers. The graph must not be used afterwards.
         pub fn deinit(self: *Self) void {
             self.weights.deinit();
             self.invalidate();
@@ -57,58 +56,41 @@ pub fn FloydWarshall(comptime Weight: type) type {
             self.distances = null;
         }
 
-        /// Add or update a directed edge `from -> to` with the given weight.
-        /// Invalidates any previously computed distance matrix.
         pub fn addEdge(self: *Self, from: Index, to: Index, weight: Weight) !void {
             self.weights.set(.{ from, to }, weight);
             self.invalidate();
         }
 
-        /// Add or update an undirected edge between `from` and `to`.
         pub fn addUndirectedEdge(self: *Self, from: Index, to: Index, weight: Weight) !void {
             try self.addEdge(from, to, weight);
             try self.addEdge(to, from, weight);
         }
 
-        /// Remove the directed edge `from -> to` (mark as unreachable).
-        /// Invalidates any previously computed distance matrix.
         pub fn removeEdge(self: *Self, from: Index, to: Index) !void {
             self.weights.set(.{ from, to }, Inf);
             self.invalidate();
         }
 
-        /// Remove both directions of an undirected edge between `from` and `to`.
         pub fn removeUndirectedEdge(self: *Self, from: Index, to: Index) !void {
             try self.removeEdge(from, to);
             try self.removeEdge(to, from);
         }
 
-        /// Get the length of the shortest path from `from` to `to`.
-        ///
-        /// Triggers `run` on first call or after any mutation that invalidated
-        /// the cached distances. If no path exists, returns `Inf`.
         pub fn distanceBetween(self: *Self, from: Index, to: Index) !Weight {
             try self.run();
             return self.distances.?.get(.{ from, to });
         }
 
-        /// Return whether there is an explicit edge `from -> to` in the
-        /// underlying adjacency matrix (ignores paths via other nodes).
         pub fn hasEdge(self: *Self, from: Index, to: Index) bool {
             return self.weights.get(.{ from, to }) != Inf;
         }
 
-        /// Return whether there exists any path from `from` to `to`.
-        ///
-        /// This uses the all-pairs distances, so it will trigger `run` on the
-        /// first call (or after mutations) via `distanceBetween`.
         pub fn hasPath(self: *Self, from: Index, to: Index) !bool {
             const distance = try self.distanceBetween(from, to);
             return distance != Inf;
         }
 
         /// Compute all-pairs shortest paths if not already cached.
-        /// Subsequent calls are no-ops until the graph is mutated again.
         pub fn run(self: *Self) !void {
             if (self.distances != null) return;
             const n = self.size;

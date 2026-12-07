@@ -30,7 +30,7 @@ pub fn ThreadPool(comptime Ctx: type, comptime JobFn: fn (*Ctx, usize) void) typ
         const Self = @This();
         const Shared = struct {
             ctx: *Ctx,
-            next_index: usize,
+            next_index: std.atomic.Value(usize),
             job_count: usize,
         };
 
@@ -63,27 +63,30 @@ pub fn ThreadPool(comptime Ctx: type, comptime JobFn: fn (*Ctx, usize) void) typ
 
             var shared = Shared{
                 .ctx = self.ctx,
-                .next_index = 0,
+                .next_index = .init(0),
                 .job_count = job_count,
             };
 
             const cpu_count = std.Thread.getCpuCount() catch 1;
             const limit = if (self.max_threads) |mt| @min(mt, cpu_count) else cpu_count;
-            const worker_count: usize = @min(job_count, limit);
+            const worker_count: usize = @max(1, @min(job_count, limit));
 
             var threads = try self.allocator.alloc(std.Thread, worker_count);
             defer self.allocator.free(threads);
 
+            var spawned: usize = 0;
+            defer for (threads[0..spawned]) |*t| t.join();
+            errdefer shared.next_index.store(job_count, .monotonic);
+
             for (0..worker_count) |ti| {
                 threads[ti] = try std.Thread.spawn(.{}, workerMain, .{&shared});
+                spawned += 1;
             }
-
-            for (threads) |*t| t.join();
         }
 
         fn workerMain(shared_ptr: *Shared) void {
             while (true) {
-                const i = @atomicRmw(usize, &shared_ptr.next_index, .Add, 1, .seq_cst);
+                const i = shared_ptr.next_index.fetchAdd(1, .monotonic);
                 if (i >= shared_ptr.job_count) break;
 
                 JobFn(shared_ptr.ctx, i);
@@ -156,4 +159,18 @@ test "forEach processes all jobs" {
 
 test "forEachMaxThreads respects max thread cap" {
     try runForEachMaxThreadsTest(TestCtx);
+}
+
+test "forEachMaxThreads with zero still processes all jobs" {
+    const job_count: usize = 16;
+    var results: [job_count]usize = @splat(0);
+    var ctx = TestCtx{ .results = &results };
+
+    const Pool = ThreadPool(TestCtx, job2);
+    var pool = Pool.initMaxThreads(testing.allocator, &ctx, job_count, 0);
+    try pool.run();
+
+    for (results, 0..) |r, i| {
+        try testing.expectEqual(i + 1, r);
+    }
 }

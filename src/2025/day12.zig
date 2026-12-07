@@ -100,6 +100,5 @@ pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
     _ = io;
     _ = gpa;
     _ = input;
-    // Your solution here
     return std.fmt.bufPrint(&buf, "No part 2 today ;)", .{}) catch "error";
 }

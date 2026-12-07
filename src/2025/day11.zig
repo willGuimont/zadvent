@@ -10,7 +10,7 @@ const max_connections: usize = 25;
 
 const MemoMap = std.StringHashMap(usize);
 const MemoMapForEnd = std.StringHashMap(MemoMap);
-const VisitedSet = std.StaticBitSet(max_nodes);
+const VisitedSet = std.bit_set.Static(max_nodes);
 
 fn getMemoForEnd(memo_for_end: *MemoMapForEnd, allocator: std.mem.Allocator, end_name: []const u8) !*MemoMap {
     if (memo_for_end.getPtr(end_name)) |mm| {

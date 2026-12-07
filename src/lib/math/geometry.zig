@@ -12,10 +12,6 @@ pub const Vec3 = struct {
 };
 
 /// Axis-aligned bounding box in 2D, defined by minimum and maximum corner.
-///
-/// Invariants:
-/// - `min.x <= max.x`
-/// - `min.y <= max.y`
 pub const Aabb2D = struct {
     min: Vec2,
     max: Vec2,
@@ -42,19 +38,11 @@ pub const Edge = struct {
 };
 
 /// Simple polygon represented by a list of edges.
-///
-/// The caller is responsible for ensuring the edges form a sensible
-/// polygon (for example, a closed loop). This type is intentionally
-/// lightweight and does not enforce topological constraints.
 pub const Polygon = struct {
     edges: []const Edge,
 
     /// Test whether any edge's bounding box overlaps the given
     /// axis-aligned rectangle.
-    ///
-    /// This mirrors the logic used in AoC day09's Go solution:
-    /// it checks strict overlap of the 1D projections on both axes
-    /// using integer coordinates.
     pub fn intersectsAabb(self: Polygon, min_x: i64, min_y: i64, max_x: i64, max_y: i64) bool {
         for (self.edges) |e| {
             const i_min_x = @min(e.x1, e.x2);
@@ -123,10 +111,6 @@ pub const Polygon = struct {
     }
 };
 
-/// Manhattan distance between two 2D points using their coordinates.
-///
-/// This assumes integer-like coordinates encoded as `f32` (as used by
-/// the rest of this module) and returns the L1 distance as `f32`.
 pub fn manhattanDistance2D(a: Vec2, b: Vec2) f32 {
     const dx = @abs(a.x - b.x);
     const dy = @abs(a.y - b.y);
@@ -134,9 +118,6 @@ pub fn manhattanDistance2D(a: Vec2, b: Vec2) f32 {
 }
 
 /// Compute squared distance between two 2D points.
-///
-/// Using squared distance avoids a `sqrt` in callers that only need
-/// comparisons (for example, circle/sphere overlap tests).
 pub fn distanceSquared2D(a: Vec2, b: Vec2) f32 {
     const dx = a.x - b.x;
     const dy = a.y - b.y;

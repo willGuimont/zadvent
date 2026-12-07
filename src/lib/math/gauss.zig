@@ -20,11 +20,6 @@ pub const GaussIntError = error{ SingularMatrix, NonIntegralSolution };
 ///   b:    slice of length rows (RHS, modified in-place)
 ///   x:    slice of length cols (output solution, fully overwritten)
 ///
-/// Performance note: this routine performs elimination directly on `a`
-/// and `b` to avoid extra allocations and copies. If you need to
-/// preserve the original matrix and RHS, make explicit copies before
-/// calling.
-///
 /// On success, `x` contains one solution. On singular matrices (no
 /// unique solution), returns `error.SingularMatrix`.
 pub fn gaussianEliminationF64(

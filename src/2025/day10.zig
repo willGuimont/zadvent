@@ -16,7 +16,7 @@ const ParityResult = struct {
     jolts: [max_num_lights]u8,
 };
 
-const Memo = std.AutoHashMap([max_num_lights]usize, ?usize);
+const Memo = std.AutoHashMap([max_num_lights]u16, ?u16);
 
 const Ctx = struct {
     lines: []const []const u8,
@@ -120,7 +120,7 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
 }
 
 fn solveLine(ctx: *Ctx, line: []const u8) !usize {
-    var target_joltage: [max_num_lights]usize = @splat(0);
+    var target_joltage: [max_num_lights]u16 = @splat(0);
     var num_lights: u16 = 0;
     var num_buttons: u16 = 0;
     var buttons: [max_num_buttons]u16 = undefined;
@@ -142,7 +142,7 @@ fn solveLine(ctx: *Ctx, line: []const u8) !usize {
             var t_it = std.mem.splitScalar(u8, part[1 .. part.len - 1], ',');
             var jolt_index: u16 = 0;
             while (t_it.next()) |light| {
-                const target_jolts = try std.fmt.parseInt(usize, light, 10);
+                const target_jolts = try std.fmt.parseInt(u16, light, 10);
                 target_joltage[jolt_index] = target_jolts;
                 jolt_index += 1;
             }
@@ -233,9 +233,9 @@ fn solveLine(ctx: *Ctx, line: []const u8) !usize {
 fn minCost(
     by_parity: *const [max_states]std.ArrayList(ParityResult),
     memo: *Memo,
-    y0: [max_num_lights]usize,
+    y0: [max_num_lights]u16,
     num_lights: usize,
-) !?usize {
+) !?u16 {
     var all_zeroes = true;
     for (0..num_lights) |i| {
         if (y0[i] > 0) {
@@ -254,9 +254,9 @@ fn minCost(
         }
     }
 
-    var best: ?usize = null;
+    var best: ?u16 = null;
     for (by_parity[p0].items) |entry| {
-        var y1: [max_num_lights]usize = @splat(0);
+        var y1: [max_num_lights]u16 = @splat(0);
         var valid = true;
         for (0..num_lights) |i| {
             if (entry.jolts[i] > y0[i]) {

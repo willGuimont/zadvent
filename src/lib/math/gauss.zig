@@ -29,28 +29,56 @@ pub fn gaussianEliminationF64(
     b: []f64,
     x: []f64,
 ) GaussF64Error!void {
-    gaussianEliminationF64Eliminate(rows, cols, a, b);
-    try gaussianEliminationF64ExtractSolution(rows, cols, a, b, x);
+    try gaussianEliminationF64Multi(1, rows, cols, a, .{b}, .{x});
+}
+
+/// Solve multiple linear systems A * x_k = b_k sharing the same coefficient
+/// matrix A in a single Gaussian elimination pass with partial pivoting and
+/// back-substitution.
+pub fn gaussianEliminationF64Multi(
+    comptime rhs_count: usize,
+    rows: usize,
+    cols: usize,
+    a: []f64,
+    b: [rhs_count][]f64,
+    x: [rhs_count][]f64,
+) GaussF64Error!void {
+    gaussianEliminationF64EliminateMulti(rhs_count, rows, cols, a, b);
+    try gaussianEliminationF64ExtractSolutionMulti(rhs_count, rows, cols, a, b, x);
 }
 
 /// Perform in-place Gaussian elimination with partial pivoting on the
 /// real-valued system A * x = b. The matrix `a` and RHS `b` are
-/// transformed to (approximate) reduced row echelon form. This
-/// function does not check for inconsistency; call
-/// `gaussianEliminationF64ExtractSolution` afterwards to detect
-/// singular systems and read out a solution vector.
+/// transformed to row echelon form. This function does not check for
+/// inconsistency; call `gaussianEliminationF64ExtractSolution` afterwards
+/// to detect singular systems and read out a solution vector.
 pub fn gaussianEliminationF64Eliminate(
     rows: usize,
     cols: usize,
     a: []f64,
     b: []f64,
 ) void {
+    gaussianEliminationF64EliminateMulti(1, rows, cols, a, .{b});
+}
+
+/// Perform in-place forward Gaussian elimination with partial pivoting on
+/// multiple systems A * x_k = b_k sharing the same matrix A, transforming
+/// `a` and each `b[k]` to row echelon form.
+pub fn gaussianEliminationF64EliminateMulti(
+    comptime rhs_count: usize,
+    rows: usize,
+    cols: usize,
+    a: []f64,
+    b: [rhs_count][]f64,
+) void {
     std.debug.assert(a.len >= rows * cols);
-    std.debug.assert(b.len >= rows);
+    inline for (0..rhs_count) |k| {
+        std.debug.assert(b[k].len >= rows);
+    }
 
     const eps: f64 = 1e-12;
 
-    // Forward elimination with partial pivoting.
+    // Forward elimination with partial pivoting to row echelon form.
     var r: usize = 0;
     var c: usize = 0;
     while (r < rows and c < cols) : (c += 1) {
@@ -74,17 +102,18 @@ pub fn gaussianEliminationF64Eliminate(
         const pr = pivot_row.?;
         // Swap current row r with pivot row pr.
         if (pr != r) {
-            var j: usize = c;
-            while (j < cols) : (j += 1) {
-                const idx1 = r * cols + j;
-                const idx2 = pr * cols + j;
-                const tmp = a[idx1];
-                a[idx1] = a[idx2];
-                a[idx2] = tmp;
+            const row_r = a[r * cols ..][0..cols];
+            const row_pr = a[pr * cols ..][0..cols];
+            for (c..cols) |j| {
+                const tmp = row_r[j];
+                row_r[j] = row_pr[j];
+                row_pr[j] = tmp;
             }
-            const tmp_b = b[r];
-            b[r] = b[pr];
-            b[pr] = tmp_b;
+            inline for (0..rhs_count) |k| {
+                const tmp_b = b[k][r];
+                b[k][r] = b[k][pr];
+                b[k][pr] = tmp_b;
+            }
         }
 
         const pivot = a[r * cols + c];
@@ -94,36 +123,38 @@ pub fn gaussianEliminationF64Eliminate(
         }
 
         // Normalize pivot row.
-        var j2: usize = c + 1;
-        while (j2 < cols) : (j2 += 1) {
-            a[r * cols + j2] /= pivot;
+        const row_r = a[r * cols ..][0..cols];
+        const inv_pivot = 1.0 / pivot;
+        for (c + 1..cols) |j2| {
+            row_r[j2] *= inv_pivot;
         }
-        b[r] /= pivot;
-        a[r * cols + c] = 1.0;
+        inline for (0..rhs_count) |k| {
+            b[k][r] *= inv_pivot;
+        }
+        row_r[c] = 1.0;
 
-        // Eliminate this column from other rows.
-        var row2: usize = 0;
-        while (row2 < rows) : (row2 += 1) {
-            if (row2 == r) continue;
-            const factor = a[row2 * cols + c];
+        // Eliminate this column from rows below.
+        for (r + 1..rows) |row2| {
+            const row_target = a[row2 * cols ..][0..cols];
+            const factor = row_target[c];
             if (@abs(factor) <= eps) continue;
-            a[row2 * cols + c] = 0.0;
-            var j3: usize = c + 1;
-            while (j3 < cols) : (j3 += 1) {
-                a[row2 * cols + j3] -= factor * a[r * cols + j3];
+            row_target[c] = 0.0;
+            for (c + 1..cols) |j3| {
+                row_target[j3] -= factor * row_r[j3];
             }
-            b[row2] -= factor * b[r];
+            inline for (0..rhs_count) |k| {
+                b[k][row2] -= factor * b[k][r];
+            }
         }
 
         r += 1;
     }
 }
 
-/// After `gaussianEliminationF64Eliminate` has produced (approximate)
-/// reduced row echelon form in `a` and `b`, extract one solution
-/// vector into `x`. Non-pivot columns are treated as free variables
-/// and set to 0. Returns `error.SingularMatrix` if the system is
-/// inconsistent.
+/// After `gaussianEliminationF64Eliminate` has produced row echelon form
+/// in `a` and `b`, extract one solution vector into `x` via back-substitution.
+/// Non-pivot columns are treated as free variables and set to 0.
+/// Returns `error.SingularMatrix` if the system is inconsistent.
 pub fn gaussianEliminationF64ExtractSolution(
     rows: usize,
     cols: usize,
@@ -131,52 +162,60 @@ pub fn gaussianEliminationF64ExtractSolution(
     b: []f64,
     x: []f64,
 ) GaussF64Error!void {
+    try gaussianEliminationF64ExtractSolutionMulti(1, rows, cols, a, .{b}, .{x});
+}
+
+/// Back-substitution for multiple right-hand sides after
+/// `gaussianEliminationF64EliminateMulti`.
+pub fn gaussianEliminationF64ExtractSolutionMulti(
+    comptime rhs_count: usize,
+    rows: usize,
+    cols: usize,
+    a: []f64,
+    b: [rhs_count][]f64,
+    x: [rhs_count][]f64,
+) GaussF64Error!void {
     std.debug.assert(a.len >= rows * cols);
-    std.debug.assert(b.len >= rows);
-    std.debug.assert(x.len >= cols);
+    inline for (0..rhs_count) |k| {
+        std.debug.assert(b[k].len >= rows);
+        std.debug.assert(x[k].len >= cols);
+        @memset(x[k][0..cols], 0.0);
+    }
 
     const eps: f64 = 1e-12;
 
-    // Check for inconsistency (0 = non-zero).
-    var row_idx: usize = 0;
-    while (row_idx < rows) : (row_idx += 1) {
-        var all_zero = true;
-        var j: usize = 0;
-        while (j < cols) : (j += 1) {
-            if (@abs(a[row_idx * cols + j]) > eps) {
-                all_zero = false;
-                break;
-            }
-        }
-        if (all_zero and @abs(b[row_idx]) > eps) {
-            return GaussF64Error.SingularMatrix;
-        }
-    }
+    // Back-substitution from bottom row to top.
+    var rr: usize = rows;
+    while (rr > 0) {
+        rr -= 1;
+        const row_rr = a[rr * cols ..][0..cols];
 
-    // Read solution: after elimination, each pivot row has the form
-    // e_i^T * x = b[i]. Non-pivot columns are treated as 0.
-    var col_idx: usize = 0;
-    while (col_idx < cols) : (col_idx += 1) {
-        x[col_idx] = 0.0;
-    }
-
-    var rr: usize = 0;
-    while (rr < rows) : (rr += 1) {
         var pivot_col: ?usize = null;
-        var jj: usize = 0;
-        while (jj < cols) : (jj += 1) {
-            if (@abs(a[rr * cols + jj] - 1.0) <= eps) {
-                // Check if this is a unit column (pivot).
+        for (0..cols) |jj| {
+            if (@abs(row_rr[jj]) > eps) {
                 pivot_col = jj;
                 break;
-            } else if (@abs(a[rr * cols + jj]) > eps) {
-                // Not in reduced form for this simple scan; skip.
-                pivot_col = null;
-                break;
             }
         }
-        if (pivot_col) |pc| {
-            x[pc] = b[rr];
+
+        if (pivot_col == null) {
+            // All-zero row: inconsistent if any RHS is non-zero.
+            inline for (0..rhs_count) |k| {
+                if (@abs(b[k][rr]) > eps) {
+                    return GaussF64Error.SingularMatrix;
+                }
+            }
+            continue;
+        }
+
+        const pc = pivot_col.?;
+        const pivot = row_rr[pc];
+        inline for (0..rhs_count) |k| {
+            var sum = b[k][rr];
+            for (pc + 1..cols) |j| {
+                sum -= row_rr[j] * x[k][j];
+            }
+            x[k][pc] = sum / pivot;
         }
     }
 }
@@ -505,6 +544,24 @@ test "gaussianEliminationF64 simple 2x2" {
     const eps: f64 = 1e-9;
     try std.testing.expect(@abs(x[0] - 5.0 / 3.0) < eps);
     try std.testing.expect(@abs(x[1] - 2.0 / 3.0) < eps);
+}
+
+test "gaussianEliminationF64Multi shared matrix" {
+    var a = [_]f64{
+        2.0, 1.0,
+        1.0, -1.0,
+    };
+    var b1 = [_]f64{ 4.0, 1.0 };
+    var b2 = [_]f64{ 5.0, -2.0 };
+    var x1: [2]f64 = undefined;
+    var x2: [2]f64 = undefined;
+    try gaussianEliminationF64Multi(2, 2, 2, &a, .{ &b1, &b2 }, .{ &x1, &x2 });
+
+    const eps: f64 = 1e-9;
+    try std.testing.expect(@abs(x1[0] - 5.0 / 3.0) < eps);
+    try std.testing.expect(@abs(x1[1] - 2.0 / 3.0) < eps);
+    try std.testing.expect(@abs(x2[0] - 1.0) < eps);
+    try std.testing.expect(@abs(x2[1] - 3.0) < eps);
 }
 
 test "gaussianEliminationI64 simple 2x2 integer solution" {

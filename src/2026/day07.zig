@@ -121,8 +121,6 @@ pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
 
     var name_to_id = std.StringHashMap(usize).init(gpa);
     defer name_to_id.deinit();
-    var positions = std.AutoHashMap(usize, Position).init(gpa);
-    defer positions.deinit();
     var locations = try std.ArrayList(Equation).initCapacity(gpa, max_equations);
     defer locations.deinit(gpa);
 
@@ -205,8 +203,6 @@ pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
     const xx = try gpa.alloc(f64, cols);
     defer gpa.free(xx);
 
-    var ay = try gpa.alloc(f64, rows * cols);
-    defer gpa.free(ay);
     var by = try gpa.alloc(f64, rows);
     defer gpa.free(by);
     const xy = try gpa.alloc(f64, cols);
@@ -214,7 +210,6 @@ pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
 
     @memset(ax, 0);
     @memset(bx, 0);
-    @memset(ay, 0);
     @memset(by, 0);
 
     for (locations.items, 0..) |eq, i| {
@@ -227,7 +222,6 @@ pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
                 ax[i * cols + u] = 1;
                 bx[i] = p.x;
                 // y
-                ay[i * cols + u] = 1;
                 by[i] = p.y;
             },
             .relative => |p| {
@@ -240,8 +234,6 @@ pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
                 ax[i * cols + v] = -1;
                 bx[i] = p.dx;
                 // y
-                ay[i * cols + u] = 1;
-                ay[i * cols + v] = -1;
                 by[i] = p.dy;
             },
             .between => |p| {
@@ -257,16 +249,12 @@ pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
                 ax[i * cols + bb] = -1;
                 bx[i] = 0;
                 // y
-                ay[i * cols + u] = 2;
-                ay[i * cols + aa] = -1;
-                ay[i * cols + bb] = -1;
                 by[i] = 0;
             },
         }
     }
 
-    try gauss.gaussianEliminationF64(rows, cols, ax, bx, xx);
-    try gauss.gaussianEliminationF64(rows, cols, ay, by, xy);
+    try gauss.gaussianEliminationF64Multi(2, rows, cols, ax, .{ bx, by }, .{ xx, xy });
     const x_id = name_to_id.get("X").?;
 
     return std.fmt.bufPrint(&buf, "{d},{d}", .{ xx[x_id], xy[x_id] }) catch "error";

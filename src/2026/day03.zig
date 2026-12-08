@@ -13,7 +13,7 @@ const Vec2 = struct {
 pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
     _ = io;
     _ = gpa;
-    
+
     var forest: [max_tree]Vec2 = undefined;
     var tree_count: usize = 0;
     var trees: [max_size][max_size]bool = @splat(@splat(false));
@@ -56,7 +56,7 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
 pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
     _ = io;
     _ = gpa;
-    
+
     var forest: [max_tree]Vec2 = undefined;
     var tree_count: usize = 0;
     var trees: [max_size][max_size]bool = @splat(@splat(false));

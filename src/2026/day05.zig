@@ -5,14 +5,14 @@ var buf: [2048]u8 = undefined;
 const max_button: usize = 9;
 
 const Button = union(enum) {
-    append: u64,
-    mul: u64,
-    div: u64,
-    replace: struct { from: [1]u8, to: [1]u8 },
+    append: usize,
+    mul: usize,
+    div: usize,
+    replace: struct { from: usize, to: usize },
     oct,
     bksp,
 
-    pub fn apply(self: Button, value: u64) !u64 {
+    pub fn apply(self: Button, value: usize) usize {
         switch (self) {
             .append => |a| {
                 if (value == 0) return a;
@@ -25,16 +25,24 @@ const Button = union(enum) {
                 return value / a;
             },
             .replace => |r| {
-                var in_buffer: [32]u8 = undefined;
-                var out_buffer: [32]u8 = undefined;
-                const in_slice = try std.mem.print(&in_buffer, "{d}", .{value});
-                _ = std.mem.replace(u8, in_slice, &r.from, &r.to, &out_buffer);
-                return try std.fmt.parseInt(u64, out_buffer[0..in_slice.len], 10);
+                if (value == 0) return if (r.from == 0) r.to else 0;
+                var v = value;
+                var res: usize = 0;
+                var place: usize = 1;
+                while (v > 0) : (v /= 10) {
+                    var d = v % 10;
+                    if (d == r.from) {
+                        d = r.to;
+                    }
+                    res += d * place;
+                    place *= 10;
+                }
+                return res;
             },
             .oct => {
                 var v = value;
-                var res: u64 = 0;
-                var place: u64 = 1;
+                var res: usize = 0;
+                var place: usize = 1;
                 while (v > 0) : (v /= 8) {
                     res += (v % 8) * place;
                     place *= 10;
@@ -63,12 +71,12 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
         const b: Button = switch (inner[0]) {
             'b' => .bksp,
             'o' => .oct,
-            '/' => .{ .div = try std.fmt.parseInt(u64, inner[1..], 10) },
-            '*' => .{ .mul = try std.fmt.parseInt(u64, inner[1..], 10) },
+            '/' => .{ .div = try std.fmt.parseInt(usize, inner[1..], 10) },
+            '*' => .{ .mul = try std.fmt.parseInt(usize, inner[1..], 10) },
             else => if (std.mem.indexOf(u8, inner, "->")) |arrow|
-                .{ .replace = .{ .from = .{inner[0]}, .to = .{inner[arrow + 2]} } }
+                .{ .replace = .{ .from = try std.fmt.parseUnsigned(usize, inner[0..1], 10), .to = try std.fmt.parseUnsigned(usize, inner[arrow + 2 .. arrow + 3], 10) } }
             else
-                .{ .append = try std.fmt.parseInt(u64, inner, 10) },
+                .{ .append = try std.fmt.parseInt(usize, inner, 10) },
         };
 
         buttons[num_buttons] = b;
@@ -76,30 +84,33 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
     }
 
     // BFS
-    var q = try ArrayQueue(u64).initCapacity(gpa, 100);
+    var q = try ArrayQueue(usize).initCapacity(gpa, 100);
     defer q.deinit();
-    var visited = std.AutoHashMap(u64, usize).init(gpa);
-    defer visited.deinit();
+    const max_nodes: usize = 1_000;
+    var visited: [max_nodes]bool = @splat(false);
+    var depths: [max_nodes]u8 = @splat(0);
 
     try q.enqueue(0);
-    try visited.put(0, 0);
+    visited[0] = true;
+    depths[0] = 0;
     while (!q.isEmpty()) {
         const v = q.dequeue() orelse continue;
-        const depth = visited.get(v) orelse 0;
+        const depth = depths[v];
         if (depth >= 3) continue;
         for (buttons[0..num_buttons]) |btn| {
-            const candidate = try btn.apply(v);
-            if (!visited.contains(candidate)) {
-                try visited.put(candidate, depth + 1);
+            const candidate = btn.apply(v);
+            if (!visited[candidate]) {
+                visited[candidate] = true;
+                depths[candidate] = depth + 1;
                 try q.enqueue(candidate);
             }
         }
     }
 
-    var sum: u64 = 0;
-    var vit = visited.keyIterator();
-    while (vit.next()) |v| {
-        sum += v.*;
+    var sum: usize = 0;
+    for (0..max_nodes) |i| {
+        if (visited[i])
+            sum += i;
     }
 
     return std.fmt.bufPrint(&buf, "{d}", .{sum}) catch "error";
@@ -120,12 +131,12 @@ pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
         const b: Button = switch (inner[0]) {
             'b' => .bksp,
             'o' => .oct,
-            '/' => .{ .div = try std.fmt.parseInt(u64, inner[1..], 10) },
-            '*' => .{ .mul = try std.fmt.parseInt(u64, inner[1..], 10) },
+            '/' => .{ .div = try std.fmt.parseInt(usize, inner[1..], 10) },
+            '*' => .{ .mul = try std.fmt.parseInt(usize, inner[1..], 10) },
             else => if (std.mem.indexOf(u8, inner, "->")) |arrow|
-                .{ .replace = .{ .from = .{inner[0]}, .to = .{inner[arrow + 2]} } }
+                .{ .replace = .{ .from = try std.fmt.parseUnsigned(usize, inner[0..1], 10), .to = try std.fmt.parseUnsigned(usize, inner[arrow + 2 .. arrow + 3], 10) } }
             else
-                .{ .append = try std.fmt.parseInt(u64, inner, 10) },
+                .{ .append = try std.fmt.parseInt(usize, inner, 10) },
         };
 
         buttons[num_buttons] = b;
@@ -133,30 +144,29 @@ pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
     }
 
     // BFS
-    var q = try ArrayQueue(u64).initCapacity(gpa, 100);
+    var q = try ArrayQueue(usize).initCapacity(gpa, 100);
     defer q.deinit();
-    var visited = std.AutoHashMap(u64, usize).init(gpa);
-    defer visited.deinit();
+    const max_nodes: usize = 10_000;
+    var visited: [max_nodes]bool = @splat(false);
 
     try q.enqueue(0);
-    try visited.put(0, 0);
+    visited[0] = true;
     while (!q.isEmpty()) {
         const v = q.dequeue() orelse continue;
-        const depth = visited.get(v) orelse 0;
         for (buttons[0..num_buttons]) |btn| {
-            const candidate = try btn.apply(v);
+            const candidate = btn.apply(v);
             if (candidate > 9999) continue;
-            if (!visited.contains(candidate)) {
-                try visited.put(candidate, depth + 1);
+            if (!visited[candidate]) {
+                visited[candidate] = true;
                 try q.enqueue(candidate);
             }
         }
     }
 
-    var sum: u64 = 0;
-    var vit = visited.keyIterator();
-    while (vit.next()) |v| {
-        sum += v.*;
+    var sum: usize = 0;
+    for (0..max_nodes) |i| {
+        if (visited[i])
+            sum += i;
     }
 
     return std.fmt.bufPrint(&buf, "{d}", .{sum}) catch "error";

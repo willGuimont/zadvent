@@ -2,9 +2,8 @@ const std = @import("std");
 
 var buf: [2048]u8 = undefined;
 
-pub fn combine(x: i64, y: i64) !i64 {
-    const concat = std.fmt.bufPrint(&buf, "{d}{d}", .{ x, y }) catch "error";
-    return std.fmt.parseInt(i64, concat, 10);
+pub fn combine(x: i64, y: i64) i64 {
+    return y + 10 * x;
 }
 
 pub fn findBestJolts(cells: []const i64, comptime n: i64) !i64 {
@@ -13,7 +12,7 @@ pub fn findBestJolts(cells: []const i64, comptime n: i64) !i64 {
         for (1..cells.len + 1) |upTo| {
             if (chosen > upTo) continue;
             const skip = state[chosen][upTo - 1];
-            const taken = try combine(state[chosen - 1][upTo - 1], cells[upTo - 1]);
+            const taken = combine(state[chosen - 1][upTo - 1], cells[upTo - 1]);
             state[chosen][upTo] = @max(skip, taken);
         }
     }

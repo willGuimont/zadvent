@@ -195,14 +195,20 @@ pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
         }
     }
 
+    // Precompute distances from all corners
+    var distances: [4][]?usize = undefined;
+    for (corners, 0..) |corner, idx| {
+        distances[idx] = try distanceFrom(gpa, graph, corner);
+    }
+    defer for (distances) |d| gpa.free(d);
+
     var result: Coord = undefined;
-    all_corners: for (corners, 0..) |corner_a, i| {
-        for ([_]isize{ -1, 1 }) |di| {
-            const corner_b = corners[@intCast(@mod(@as(isize, @intCast(i)) + di, 4))];
-            const dist_a = try distanceFrom(gpa, graph, corner_a);
-            defer gpa.free(dist_a);
-            const dist_b = try distanceFrom(gpa, graph, corner_b);
-            defer gpa.free(dist_b);
+    all_corners: for (0..4) |i| {
+        for (0..4) |j| {
+            if (i == j) continue;
+            if (distances[i][corners[j]].? != @as(usize, @intCast(size - 1))) continue;
+            const dist_a = distances[i];
+            const dist_b = distances[j];
 
             // Get pos of id 1, 2 and 3
             const a1 = dist_a[1].?;

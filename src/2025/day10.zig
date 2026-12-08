@@ -1,6 +1,5 @@
 const std = @import("std");
 const lib = @import("lib");
-const gauss = lib.math.gauss;
 
 var buf: [2048]u8 = undefined;
 const max_num_lights: usize = 10;
@@ -11,13 +10,13 @@ const ProblemError = error{Unsolvable};
 
 const max_states: usize = 1 << max_num_lights;
 const ShiftType = u4;
-const ButtonMaskShift = std.math.Log2Int(u32);
-const INF: usize = std.math.maxInt(usize);
 
 const ParityResult = struct {
-    cost: usize,
-    jolts: [max_num_lights]usize,
+    cost: u8,
+    jolts: [max_num_lights]u8,
 };
+
+const Memo = std.AutoHashMap([max_num_lights]usize, ?usize);
 
 const Ctx = struct {
     lines: []const []const u8,
@@ -189,86 +188,98 @@ fn solveLine(ctx: *Ctx, line: []const u8) !usize {
     //  y3 = [0, 0, 0, 0] (cost of 0 press)
     //  Total cost = |p0| + 2 (|p1| + 2 (|p2| + 2 * 0)) = 10
 
-    // buttons already contains a binary mask of what light each button is connected to
-    // Build a map of parity -> {min button presses, jolts}
-    const allocator = ctx.allocator;
-    var min_presses = std.AutoHashMap(u16, ParityResult).init(allocator);
-    defer min_presses.deinit();
+    // buttons already contains a binary mask of what light each button is connected to.
+    // Group all button subsets by parity -> list of {cost, jolts}, deduplicating identical jolts.
+    var arena = std.heap.ArenaAllocator.init(ctx.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
 
-    for (0..try std.math.powi(u16, 2, num_buttons)) |btns| {
+    var by_parity: [max_states]std.ArrayList(ParityResult) = @splat(.empty);
+
+    const total_subsets: usize = @as(usize, 1) << @intCast(num_buttons);
+    for (0..total_subsets) |btns| {
         var parity: u16 = 0;
+        var jolts: [max_num_lights]u8 = @splat(0);
         for (0..num_buttons) |bi| {
-            const pos: u4 = @intCast(bi);
-            if (btns & (@as(u16, 1) << pos) != 0) {
-                parity ^= buttons[bi];
-            }
-        }
-        const cost = @popCount(btns);
-        const entry = try min_presses.getOrPutValue(parity, .{ .cost = std.math.maxInt(u16), .jolts = @splat(0) });
-        if (cost < entry.value_ptr.*.cost) {
-            var jolts: [max_num_lights]usize = @splat(0);
-            for (0..num_lights) |li| {
-                const pos: u4 = @intCast(li);
-                if (btns & (@as(u16, 1) << pos) != 0) {
-                    jolts[li] += 1;
+            if (btns & (@as(usize, 1) << @intCast(bi)) != 0) {
+                const mask = buttons[bi];
+                parity ^= mask;
+                for (0..num_lights) |li| {
+                    if (mask & (@as(u16, 1) << @intCast(li)) != 0) {
+                        jolts[li] += 1;
+                    }
                 }
             }
-            entry.value_ptr.*.cost = cost;
-            entry.value_ptr.*.jolts = jolts;
+        }
+        const cost: u8 = @intCast(@popCount(btns));
+        const bucket = &by_parity[parity];
+        var found = false;
+        for (bucket.items) |*item| {
+            if (std.mem.eql(u8, &item.jolts, &jolts)) {
+                if (cost < item.cost) item.cost = cost;
+                found = true;
+                break;
+            }
+        }
+        if (!found) {
+            try bucket.append(alloc, .{ .cost = cost, .jolts = jolts });
         }
     }
 
-    return min_cost(&min_presses, target_joltage, num_lights);
+    var memo = Memo.init(alloc);
+    return (try minCost(&by_parity, &memo, target_joltage, num_lights)) orelse ProblemError.Unsolvable;
 }
 
-fn min_cost(min_presses: *std.AutoHashMap(u16, ParityResult), y0: [max_num_lights]usize, num_lights: usize) !usize {
-    // Let's consider this example
-    //      [.##.] (3) (1,3) (2) (2,3) (0,2) (0,1) {3,5,4,7}
-    // y0 = [3, 5, 4, 7]
-    // p  = [1, 1, 0, 1]
-    // Find all p0 in {0, 1} ^ num_buttons s.t. Ap0 has parity p
-    // Example with buttons {b0, b1, b3, b4} ((3), ((1, 3), (2, 3), (0, 2))
-    //  p0 = [1, 1, 0, 1, 1, 0] (cost of 4 presses)
-    //  Ap0 = [1, 1, 2, 3] <= [3, 5, 4, 7]
-    //  y1 = ([3, 5, 4, 7] - [1, 1, 2, 3]) / 2 = [1, 2, 1, 2]
-    //  repeat...
-    //  p1 = [0, 0, 0, 0, 1, 0] (cost of 1 press)
-    //  y2 = [0, 1, 0, 1]
-    //  p2 = [0, 1, 0, 0, 0, 0] (cost of 1 press)
-    //  y3 = [0, 0, 0, 0] (cost of 0 press)
-    //  Total cost = |p0| + 2 (|p1| + 2 (|p2| + 2 * 0)) = 10
-    var all_zeroes: bool = true;
+fn minCost(
+    by_parity: *const [max_states]std.ArrayList(ParityResult),
+    memo: *Memo,
+    y0: [max_num_lights]usize,
+    num_lights: usize,
+) !?usize {
+    var all_zeroes = true;
     for (0..num_lights) |i| {
         if (y0[i] > 0) {
             all_zeroes = false;
+            break;
         }
     }
-    if (all_zeroes) {
-        return 0;
-    }
+    if (all_zeroes) return 0;
+
+    if (memo.get(y0)) |cached| return cached;
 
     var p0: u16 = 0;
     for (0..num_lights) |i| {
-        const ii: u4 = @intCast(i);
-        p0 |= (@as(u16, @intCast(y0[i] % 2)) << ii);
-    }
-    const entry = min_presses.get(p0).?;
-    const cost = entry.cost;
-    const ap0 = entry.jolts;
-    var y1: [max_num_lights]usize = @splat(0);
-    for (0..num_lights) |i| {
-        if (ap0[i] > y0[i])
-            return error.NotSolvable;
-        std.debug.print("y0({d}) = {d}\n", .{ i, y0[i] });
-        y1[i] = (y0[i] - ap0[i]) / 2;
+        if (y0[i] & 1 != 0) {
+            p0 |= @as(u16, 1) << @intCast(i);
+        }
     }
 
-    return cost + 2 * try min_cost(min_presses, y1, num_lights);
+    var best: ?usize = null;
+    for (by_parity[p0].items) |entry| {
+        var y1: [max_num_lights]usize = @splat(0);
+        var valid = true;
+        for (0..num_lights) |i| {
+            if (entry.jolts[i] > y0[i]) {
+                valid = false;
+                break;
+            }
+            y1[i] = (y0[i] - entry.jolts[i]) / 2;
+        }
+        if (!valid) continue;
+
+        if (try minCost(by_parity, memo, y1, num_lights)) |sub| {
+            const total = entry.cost + 2 * sub;
+            if (best == null or total < best.?) {
+                best = total;
+            }
+        }
+    }
+
+    try memo.put(y0, best);
+    return best;
 }
 
 pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
-    _ = io;
-
     var lines = try std.ArrayList([]const u8).initCapacity(gpa, max_num_machines);
     defer lines.deinit(gpa);
 
@@ -282,23 +293,20 @@ pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
     var results = try gpa.alloc(usize, line_slice.len);
     defer gpa.free(results);
 
-    //     const IoPool = lib.io_pool.IoPool;
-    //
+    const IoPool = lib.io_pool.IoPool;
+
     var ctx = Ctx{
         .lines = line_slice,
         .results = results[0..],
         .allocator = gpa,
     };
-    const r = try solveLine(&ctx, lines.items[0]);
-    std.debug.print("{d}\n", .{r});
 
-    //     const Pool = IoPool(Ctx, job);
-    //     var pool = Pool.init(io, &ctx, line_slice.len);
-    //     try pool.run();
-    //
+    const Pool = IoPool(Ctx, job);
+    var pool = Pool.init(io, &ctx, line_slice.len);
+    try pool.run();
+
     var total: usize = 0;
-    total += 1;
-    //     for (results) |r| total += r;
+    for (results) |r| total += r;
 
     return std.fmt.bufPrint(&buf, "{d}", .{total}) catch "error";
 }

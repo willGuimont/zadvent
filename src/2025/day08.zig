@@ -12,7 +12,7 @@ const Point = struct {
 };
 const size: usize = 1000;
 
-pub fn pointDistance(p1: Point, p2: Point) u128 {
+pub fn pointDistance(p1: Point, p2: Point) u64 {
     const dx = @as(i128, p1.x) - p2.x;
     const dy = @as(i128, p1.y) - p2.y;
     const dz = @as(i128, p1.z) - p2.z;
@@ -20,9 +20,9 @@ pub fn pointDistance(p1: Point, p2: Point) u128 {
 }
 
 const Connection = struct {
-    from: usize,
-    to: usize,
-    distance: u128,
+    from: u16,
+    to: u16,
+    distance: u64,
 };
 
 fn connectionComparator(context: void, a: Connection, b: Connection) bool {
@@ -58,7 +58,7 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
     for (0..numPoints) |i| {
         for (i + 1..numPoints) |j| {
             const dist = pointDistance(points[i], points[j]);
-            try heap.push(Connection{ .from = i, .to = j, .distance = dist });
+            try heap.push(.{ .from = @intCast(i), .to = @intCast(j), .distance = dist });
         }
     }
 
@@ -158,7 +158,8 @@ pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
     defer heap.deinit();
     for (0..numPoints) |i| {
         for (i + 1..numPoints) |j| {
-            try heap.push(.{ .from = i, .to = j, .distance = pointDistance(points[i], points[j]) });
+            const dist = pointDistance(points[i], points[j]);
+            try heap.push(.{ .from = @intCast(i), .to = @intCast(j), .distance = dist });
         }
     }
 

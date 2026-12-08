@@ -6,25 +6,25 @@ const max_size: usize = 141;
 const max_tree: usize = 1600;
 
 const Vec2 = struct {
-    x: i32,
-    y: i32,
+    x: usize,
+    y: usize,
 };
 
 pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
     _ = io;
+    _ = gpa;
+    
     var forest: [max_tree]Vec2 = undefined;
     var tree_count: usize = 0;
-    var trees = std.AutoHashMap(Vec2, void).init(gpa);
-    defer trees.deinit();
+    var trees: [max_size][max_size]bool = @splat(@splat(false));
 
     var itrow = std.mem.splitScalar(u8, input[0 .. input.len - 1], '\n');
     var irow: usize = 0;
     while (itrow.next()) |row| : (irow += 1) {
         for (row, 0..) |c, icol| {
             if (c == '#') {
-                const pos: Vec2 = .{ .x = @intCast(irow), .y = @intCast(icol) };
-                forest[tree_count] = pos;
-                try trees.put(pos, {});
+                forest[tree_count] = .{ .x = irow, .y = icol };
+                trees[irow][icol] = true;
                 tree_count += 1;
             }
         }
@@ -38,21 +38,13 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
         for (i + 1..tree_count) |j| {
             const p2 = forest[j];
 
-            // Avoid 0 width or 0 height squares
-            if (p1.x == p2.x or p1.y == p2.y) continue;
-            const dx = p2.x - p1.x;
-            const dy = p2.y - p1.y;
-
-            // Avoid counting squares multiple times, only topleft-bottomright
-            if (dx < 0 or dy < 0) continue;
+            // Avoid 0 width/height and counting squares multiple times (only topleft-bottomright)
+            if (p2.x <= p1.x or p2.y <= p1.y) continue;
             // Ensure square
-            if (dx != dy) continue;
+            if (p2.x - p1.x != p2.y - p1.y) continue;
 
-            const p3: Vec2 = .{ .x = p1.x, .y = p2.y };
-            if (!trees.contains(p3)) continue;
-
-            const p4: Vec2 = .{ .x = p2.x, .y = p1.y };
-            if (!trees.contains(p4)) continue;
+            if (!trees[p1.x][p2.y]) continue;
+            if (!trees[p2.x][p1.y]) continue;
 
             num_squares += 1;
         }
@@ -63,19 +55,19 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
 
 pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
     _ = io;
+    _ = gpa;
+    
     var forest: [max_tree]Vec2 = undefined;
     var tree_count: usize = 0;
-    var trees = std.AutoHashMap(Vec2, void).init(gpa);
-    defer trees.deinit();
+    var trees: [max_size][max_size]bool = @splat(@splat(false));
 
     var itrow = std.mem.splitScalar(u8, input[0 .. input.len - 1], '\n');
     var irow: usize = 0;
     while (itrow.next()) |row| : (irow += 1) {
         for (row, 0..) |c, icol| {
             if (c == '#') {
-                const pos: Vec2 = .{ .x = @intCast(irow), .y = @intCast(icol) };
-                forest[tree_count] = pos;
-                try trees.put(pos, {});
+                forest[tree_count] = .{ .x = irow, .y = icol };
+                trees[irow][icol] = true;
                 tree_count += 1;
             }
         }
@@ -87,19 +79,17 @@ pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
         for (i + 1..tree_count) |j| {
             const p2 = forest[j];
 
-            const dx: i32 = p2.x - p1.x;
-            const dy: i32 = p2.y - p1.y;
             // Avoid counting squares multiple times
-            // dx <= to avoid axis-aligned squares (for those we want topleft and bottomright, and not topleft and topright (dx = 0))
-            if (dx <= 0 or dy < 0) continue;
+            // dx <= 0 to avoid axis-aligned duplicates (want topleft-bottomright, not topleft-topright)
+            if (p2.x <= p1.x or p2.y < p1.y) continue;
+            const dx = p2.x - p1.x;
+            const dy = p2.y - p1.y;
 
-            // Find p3 with perpendicular delta
-            const p3: Vec2 = .{ .x = p1.x - dy, .y = p1.y + dx };
-            if (!trees.contains(p3)) continue;
+            // Bounds check for p3 = (p1.x - dy, p1.y + dx) and p4 = (p2.x - dy, p2.y + dx)
+            if (p1.x < dy or p2.y + dx >= max_size) continue;
 
-            // Then find p4 by adding delta to p3
-            const p4: Vec2 = .{ .x = p3.x + dx, .y = p3.y + dy };
-            if (!trees.contains(p4)) continue;
+            if (!trees[p1.x - dy][p1.y + dx]) continue;
+            if (!trees[p2.x - dy][p2.y + dx]) continue;
 
             num_squares += 1;
         }

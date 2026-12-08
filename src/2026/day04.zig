@@ -48,14 +48,21 @@ pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
 
     var output: usize = 0;
     inst_for: for (1..max_code_full + 1) |n| {
-        var instructions: [max_len_full]u8 = @splat('?');
-        for (clean_input, 0..) |c, i| {
+        var instructions: [max_len_full]u8 = undefined;
+        @memset(instructions[0..n], '?');
+        var i: usize = 0;
+        for (clean_input) |c| {
+            defer {
+                i += 1;
+                // i mod n
+                if (i == n) i = 0;
+            }
             if (c == '?') continue;
-            const ii = i % n;
-            const inst = instructions[ii];
+            if (i == n) i = 0;
+            const inst = instructions[i];
             if (inst == '?') {
                 // No prior constraint
-                instructions[ii] = c;
+                instructions[i] = c;
             } else {
                 // Check for conflict
                 if (inst != c) {

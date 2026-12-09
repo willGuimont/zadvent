@@ -20,6 +20,15 @@ pub fn MinHeapWithContext(comptime T: type, comptime Context: type, comptime les
             };
         }
 
+        /// Initialize an empty heap with pre-allocated storage for at least `capacity` elements.
+        pub fn initCapacity(allocator: Allocator, context_arg: Context, capacity: usize) !Self {
+            return Self{
+                .items = try std.ArrayListUnmanaged(T).initCapacity(allocator, capacity),
+                .allocator = allocator,
+                .context = context_arg,
+            };
+        }
+
         /// Free any storage owned by the heap.
         pub fn deinit(self: *Self) void {
             self.items.deinit(self.allocator);
@@ -65,6 +74,16 @@ pub fn MinHeapWithContext(comptime T: type, comptime Context: type, comptime les
             }
 
             return min_element;
+        }
+
+        /// Replace the root element with `item` and restore heap order in a single
+        /// `sift_down`, returning the previous root. Caller must ensure the heap is non-empty.
+        pub fn replaceRoot(self: *Self, item: T) T {
+            std.debug.assert(!self.is_empty());
+            const old = self.items.items[0];
+            self.items.items[0] = item;
+            self.sift_down(0);
+            return old;
         }
 
         /// Bubble an element toward the root while it is smaller than its parent.
@@ -183,4 +202,32 @@ test "MinHeap is_empty tracking" {
     try std.testing.expect(!heap.is_empty());
     _ = heap.pop();
     try std.testing.expect(heap.is_empty());
+}
+
+test "MinHeap initCapacity and replaceRoot for bounded top-K" {
+    const allocator = std.testing.allocator;
+
+    const maxCmp = struct {
+        fn f(_: void, a: i32, b: i32) bool {
+            return a > b;
+        }
+    }.f;
+
+    // Keep the 3 smallest values using a bounded max-heap of size 3.
+    var heap = try MinHeap(i32, maxCmp).initCapacity(allocator, {}, 3);
+    defer heap.deinit();
+
+    const vals = [_]i32{ 9, 4, 7, 1, 8, 2, 6, 3, 5 };
+    for (vals) |v| {
+        if (heap.len() < 3) {
+            try heap.push(v);
+        } else if (v < heap.peek().?.*) {
+            _ = heap.replaceRoot(v);
+        }
+    }
+
+    try std.testing.expectEqual(@as(usize, 3), heap.len());
+    try std.testing.expectEqual(@as(?i32, 3), heap.pop());
+    try std.testing.expectEqual(@as(?i32, 2), heap.pop());
+    try std.testing.expectEqual(@as(?i32, 1), heap.pop());
 }

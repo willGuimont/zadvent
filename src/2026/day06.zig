@@ -52,7 +52,7 @@ const DistFrom = struct {
     }
 };
 
-fn distanceFrom(allocator: std.mem.Allocator, graph: adjacency.AdjacencyList(u1), start: usize) ![]?usize {
+fn distanceFrom(allocator: std.mem.Allocator, graph: adjacency.ArrayAdjacencyList(u1), start: usize) ![]?usize {
     const dist = try allocator.alloc(?usize, graph.size());
     errdefer allocator.free(dist);
 
@@ -70,12 +70,12 @@ fn computePos(a: i32, b: i32, size: i32) Coord {
 }
 
 const ParsedGraph = struct {
-    graph: adjacency.AdjacencyList(u1),
+    graph: adjacency.ArrayAdjacencyList(u1),
     nodes: std.AutoHashMap(usize, void),
 };
 
 fn parseGraph(allocator: std.mem.Allocator, input: []const u8) !ParsedGraph {
-    var graph = try adjacency.AdjacencyList(u1).init(allocator, max_nodes);
+    var graph = try adjacency.ArrayAdjacencyList(u1).init(allocator, max_nodes);
     var nodes = std.AutoHashMap(usize, void).init(allocator);
 
     var iit = std.mem.splitScalar(u8, input, '\n');
@@ -124,8 +124,7 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
         while (rit.next()) |i| {
             _ = nodes.remove(i.*);
             nbrs.clearRetainingCapacity();
-            var nit = graph.neighbors(i.*);
-            while (nit.next()) |e| try nbrs.append(alloc, e.key_ptr.*);
+            for (graph.neighbors(i.*)) |e| try nbrs.append(alloc, e.to);
             for (nbrs.items) |j| _ = graph.removeUndirectedEdge(i.*, j);
         }
     }

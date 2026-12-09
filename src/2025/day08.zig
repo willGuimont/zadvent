@@ -12,6 +12,7 @@ const Point = struct {
 };
 const size: usize = 1000;
 const ConnMinHeap = min_heap.MinHeap(Connection, connectionComparator);
+const ConnMaxHeap = min_heap.MinHeap(Connection, connectionMaxComparator);
 
 pub fn pointDistance(p1: Point, p2: Point) u64 {
     const dx = @as(i64, p1.x) - p2.x;
@@ -29,6 +30,11 @@ const Connection = struct {
 fn connectionComparator(context: void, a: Connection, b: Connection) bool {
     _ = context;
     return a.distance < b.distance;
+}
+
+fn connectionMaxComparator(context: void, a: Connection, b: Connection) bool {
+    _ = context;
+    return a.distance > b.distance;
 }
 
 fn parsePoints(points: *[size]Point, input: []const u8) !usize {
@@ -59,27 +65,27 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
 
     var points: [size]Point = undefined;
     const numPoints = try parsePoints(&points, input);
+    const maxConnections: usize = if (numPoints > 100) 1000 else 10;
 
-    var heap = ConnMinHeap.init(gpa, {});
+    var heap = try ConnMaxHeap.initCapacity(gpa, {}, maxConnections);
     defer heap.deinit();
 
     for (0..numPoints) |i| {
         for (i + 1..numPoints) |j| {
             const dist = pointDistance(points[i], points[j]);
-            try heap.push(.{ .from = @intCast(i), .to = @intCast(j), .distance = dist });
+            const conn = Connection{ .from = @intCast(i), .to = @intCast(j), .distance = dist };
+            // Only keep `maxConnections` entries
+            if (heap.len() < maxConnections) {
+                try heap.push(conn);
+            } else if (dist < heap.peek().?.distance) {
+                _ = heap.replaceRoot(conn);
+            }
         }
-    }
-
-    var maxConnections: usize = 10;
-    if (numPoints > 100) {
-        maxConnections = 1000;
     }
 
     var circuit: [size]u16 = @splat(0);
     var numCircuits: u16 = 0;
-    for (0..maxConnections) |_| {
-        const conn = heap.pop() orelse return error.NotEnoughConnections;
-
+    for (heap.items.items) |conn| {
         const c1 = circuit[conn.from];
         const c2 = circuit[conn.to];
 
@@ -146,7 +152,7 @@ pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
     var points: [size]Point = undefined;
     const numPoints = try parsePoints(&points, input);
 
-    var heap = ConnMinHeap.init(gpa, {});
+    var heap = try ConnMinHeap.initCapacity(gpa, {}, numPoints * (numPoints - 1) / 2);
     defer heap.deinit();
     for (0..numPoints) |i| {
         for (i + 1..numPoints) |j| {
@@ -157,11 +163,9 @@ pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
 
     var circuits = try DSU.init(gpa, numPoints);
     defer circuits.deinit();
-    var remaining = numPoints;
     while (heap.pop()) |edge| {
         if (!circuits.conj(edge.from, edge.to)) continue;
-        remaining -= 1;
-        if (remaining == 1) {
+        if (circuits.numSets() == 1) {
             const product = @as(i64, points[edge.from].x) * points[edge.to].x;
             return try std.fmt.bufPrint(&buf, "{d}", .{product});
         }

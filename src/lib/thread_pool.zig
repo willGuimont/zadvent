@@ -124,8 +124,7 @@ fn runForEachTest(comptime Ctx: type) !void {
     var pool = Pool.init(testing.allocator, &ctx, job_count);
     try pool.run();
 
-    var i: usize = 0;
-    while (i < job_count) : (i += 1) {
+    for (0..job_count) |i| {
         try testing.expectEqual(i, results[i]);
     }
 }
@@ -147,8 +146,7 @@ fn runForEachMaxThreadsTest(comptime Ctx: type) !void {
     var pool = Pool.initMaxThreads(testing.allocator, &ctx, job_count, 2);
     try pool.run();
 
-    var i: usize = 0;
-    while (i < job_count) : (i += 1) {
+    for (0..job_count) |i| {
         try testing.expectEqual(i + 1, results[i]);
     }
 }

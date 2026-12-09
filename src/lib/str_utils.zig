@@ -35,8 +35,7 @@ pub fn toBits(comptime OutBits: type, comptime T: type, value: T) [@bitSizeOf(Ou
     const mask: u64 = if (N == 64) ~@as(u64, 0) else (@as(u64, 1) << @intCast(N)) - 1;
     const masked: u64 = @as(u64, @intCast(value)) & mask;
 
-    var i: usize = 0;
-    while (i < N) : (i += 1) {
+    for (0..N) |i| {
         const i_signed: i32 = @intCast(i);
         const shift_signed: i32 = @as(i32, @intCast(N)) - 1 - i_signed;
         const shift: u6 = @intCast(shift_signed);

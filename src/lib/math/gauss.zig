@@ -272,8 +272,7 @@ pub fn gaussianEliminationI64Eliminate(
         // Find pivot row with largest absolute value in column c.
         var pivot_row: ?usize = null;
         var best_val: u64 = 0;
-        var i: usize = r;
-        while (i < rows) : (i += 1) {
+        for (r..rows) |i| {
             const val: u64 = @abs(a[i * cols + c]);
             if (val > best_val) {
                 best_val = val;
@@ -289,8 +288,7 @@ pub fn gaussianEliminationI64Eliminate(
         const pr = pivot_row.?;
         // Swap current row r with pivot row pr.
         if (pr != r) {
-            var j_swap: usize = c;
-            while (j_swap < cols) : (j_swap += 1) {
+            for (c..cols) |j_swap| {
                 const idx1 = r * cols + j_swap;
                 const idx2 = pr * cols + j_swap;
                 const tmp = a[idx1];
@@ -309,13 +307,11 @@ pub fn gaussianEliminationI64Eliminate(
 
         // Eliminate this column from rows below using integer-only
         // operations: new_row = pivot * row_i - factor * pivot_row.
-        var row2: usize = r + 1;
-        while (row2 < rows) : (row2 += 1) {
+        for (r + 1..rows) |row2| {
             const factor = a[row2 * cols + c];
             if (factor == 0) continue;
 
-            var j2: usize = c;
-            while (j2 < cols) : (j2 += 1) {
+            for (c..cols) |j2| {
                 const idx2 = row2 * cols + j2;
                 const idxr = r * cols + j2;
                 a[idx2] = pivot * a[idx2] - factor * a[idxr];
@@ -345,8 +341,7 @@ pub fn gaussianEliminationI64ExtractSolution(
     std.debug.assert(x.len >= cols);
 
     // Initialize solution to zero (free variables default to 0).
-    var j_init: usize = 0;
-    while (j_init < cols) : (j_init += 1) {
+    for (0..cols) |j_init| {
         x[j_init] = 0;
     }
 
@@ -357,8 +352,7 @@ pub fn gaussianEliminationI64ExtractSolution(
 
         // Find first non-zero coefficient in this row to act as pivot.
         var pivot_col: ?usize = null;
-        var c: usize = 0;
-        while (c < cols) : (c += 1) {
+        for (0..cols) |c| {
             if (a[r * cols + c] != 0) {
                 pivot_col = c;
                 break;
@@ -378,8 +372,7 @@ pub fn gaussianEliminationI64ExtractSolution(
 
         // Compute the contribution from already-known variables.
         var sum_known: i64 = 0;
-        var j2: usize = pc + 1;
-        while (j2 < cols) : (j2 += 1) {
+        for (pc + 1..cols) |j2| {
             sum_known += a[r * cols + j2] * x[j2];
         }
 
@@ -450,8 +443,7 @@ pub fn gaussianEliminationMod2Eliminate(
 
         // Find pivot row with bit `c` set.
         var pivot: ?usize = null;
-        var i: usize = r;
-        while (i < num_rows) : (i += 1) {
+        for (r..num_rows) |i| {
             if ((rows[i] & mask) != 0) {
                 pivot = i;
                 break;
@@ -474,8 +466,7 @@ pub fn gaussianEliminationMod2Eliminate(
         }
 
         // Eliminate this bit from all other rows.
-        var row2: usize = 0;
-        while (row2 < num_rows) : (row2 += 1) {
+        for (0..num_rows) |row2| {
             if (row2 == r) continue;
             if ((rows[row2] & mask) != 0) {
                 rows[row2] ^= rows[r];
@@ -504,22 +495,19 @@ pub fn gaussianEliminationMod2ExtractSolution(
     std.debug.assert(solution.len >= num_cols);
 
     // Check for inconsistency: 0 = 1 rows.
-    var row_idx: usize = 0;
-    while (row_idx < num_rows) : (row_idx += 1) {
+    for (0..num_rows) |row_idx| {
         if (rows[row_idx] == 0 and rhs[row_idx] == 1) {
             return GaussMod2Error.NoSolution;
         }
     }
 
     // Default all variables to 0.
-    var j: usize = 0;
-    while (j < num_cols) : (j += 1) {
+    for (0..num_cols) |j| {
         solution[j] = 0;
     }
 
     // For each non-zero row, determine pivot column and assign solution.
-    var rr: usize = 0;
-    while (rr < num_rows) : (rr += 1) {
+    for (0..num_rows) |rr| {
         const row_mask = rows[rr];
         if (row_mask == 0) continue;
 

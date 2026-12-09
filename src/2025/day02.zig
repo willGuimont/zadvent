@@ -37,8 +37,7 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
         const start = try std.fmt.parseInt(u64, pos.before, 10);
         const end = try std.fmt.parseInt(u64, pos.after, 10);
 
-        var id: u64 = start;
-        while (id <= end) : (id += 1) {
+        for (start..end + 1) |id| {
             const asText = u64ToAscii(&num_buf, id);
             if (@mod(asText.len, 2) == 0) {
                 const half = @divTrunc(asText.len, 2);

@@ -6,7 +6,7 @@ const multidim = lib.ds.multidim_array;
 
 var buf: [2048]u8 = undefined;
 const size: usize = 497;
-const Point = struct { x: i64, y: i64 };
+const Point = struct { x: i32, y: i32 };
 
 pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
     _ = io;
@@ -16,8 +16,8 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
     var num_points: usize = 0;
     while (it.next()) |line| {
         const pair = splitOnce(line, ',');
-        const x = try std.fmt.parseInt(i64, pair.before, 10);
-        const y = try std.fmt.parseInt(i64, pair.after, 10);
+        const x = try std.fmt.parseInt(i32, pair.before, 10);
+        const y = try std.fmt.parseInt(i32, pair.after, 10);
         points[num_points] = Point{ .x = x, .y = y };
         num_points += 1;
     }
@@ -41,8 +41,8 @@ pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
     var num_points: usize = 0;
     while (it.next()) |line| {
         const pair = splitOnce(line, ',');
-        const x = try std.fmt.parseInt(i64, pair.before, 10);
-        const y = try std.fmt.parseInt(i64, pair.after, 10);
+        const x = try std.fmt.parseInt(i32, pair.before, 10);
+        const y = try std.fmt.parseInt(i32, pair.after, 10);
         points[num_points] = Point{ .x = x, .y = y };
         num_points += 1;
     }

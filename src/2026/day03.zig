@@ -1,13 +1,12 @@
 const std = @import("std");
-const multidim_array = @import("lib").ds.multidim_array;
 
 var buf: [2048]u8 = undefined;
 const max_size: usize = 141;
 const max_tree: usize = 1600;
 
 const Vec2 = struct {
-    x: usize,
-    y: usize,
+    x: u16,
+    y: u16,
 };
 
 pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
@@ -19,11 +18,11 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
     var trees: [max_size][max_size]bool = @splat(@splat(false));
 
     var itrow = std.mem.splitScalar(u8, input[0 .. input.len - 1], '\n');
-    var irow: usize = 0;
+    var irow: u16 = 0;
     while (itrow.next()) |row| : (irow += 1) {
         for (row, 0..) |c, icol| {
             if (c == '#') {
-                forest[tree_count] = .{ .x = irow, .y = icol };
+                forest[tree_count] = .{ .x = irow, .y = @intCast(icol) };
                 trees[irow][icol] = true;
                 tree_count += 1;
             }
@@ -62,11 +61,11 @@ pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
     var trees: [max_size][max_size]bool = @splat(@splat(false));
 
     var itrow = std.mem.splitScalar(u8, input[0 .. input.len - 1], '\n');
-    var irow: usize = 0;
+    var irow: u16 = 0;
     while (itrow.next()) |row| : (irow += 1) {
         for (row, 0..) |c, icol| {
             if (c == '#') {
-                forest[tree_count] = .{ .x = irow, .y = icol };
+                forest[tree_count] = .{ .x = irow, .y = @intCast(icol) };
                 trees[irow][icol] = true;
                 tree_count += 1;
             }

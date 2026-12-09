@@ -6,7 +6,7 @@ const size = 136;
 pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
     _ = io;
     _ = gpa;
-    var world: [size][size]i32 = @splat(@splat(0));
+    var world: [size][size]u8 = @splat(@splat(0));
     var itrow = std.mem.splitScalar(u8, input[0 .. input.len - 1], '\n');
     var irow: usize = 0;
     while (itrow.next()) |row| {

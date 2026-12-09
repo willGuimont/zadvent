@@ -13,9 +13,9 @@ const Point = struct {
 const size: usize = 1000;
 
 pub fn pointDistance(p1: Point, p2: Point) u64 {
-    const dx = @as(i128, p1.x) - p2.x;
-    const dy = @as(i128, p1.y) - p2.y;
-    const dz = @as(i128, p1.z) - p2.z;
+    const dx = @as(i64, p1.x) - p2.x;
+    const dy = @as(i64, p1.y) - p2.y;
+    const dz = @as(i64, p1.z) - p2.z;
     return @intCast(dx * dx + dy * dy + dz * dz);
 }
 
@@ -67,8 +67,8 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
         maxConnections = 1000;
     }
 
-    var circuit: [size]usize = @splat(0);
-    var numCircuits: usize = 0;
+    var circuit: [size]u16 = @splat(0);
+    var numCircuits: u16 = 0;
     for (0..maxConnections) |_| {
         const conn = heap.pop() orelse return error.NotEnoughConnections;
 

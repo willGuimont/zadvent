@@ -15,8 +15,8 @@ const Shape = struct {
 };
 const max_num_rect: usize = 1000;
 const Rect = struct {
-    width: usize,
-    height: usize,
+    width: u8,
+    height: u8,
     shape_count: [num_shapes]usize,
 };
 
@@ -59,8 +59,8 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
         const parts = splitOnce(line, ':');
 
         const sizes = splitOnce(parts.before, 'x');
-        const width = std.fmt.parseInt(usize, sizes.before, 10) catch unreachable;
-        const height = std.fmt.parseInt(usize, sizes.after, 10) catch unreachable;
+        const width = std.fmt.parseInt(u8, sizes.before, 10) catch unreachable;
+        const height = std.fmt.parseInt(u8, sizes.after, 10) catch unreachable;
 
         var count_it = std.mem.splitScalar(u8, parts.after, ' ');
         var count_i: usize = 0;
@@ -77,7 +77,7 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
     var does_not_fit: usize = 0;
     for (0..num_rect) |i| {
         const rect = rects[i];
-        const area = rect.width * rect.height;
+        const area = @as(usize, rect.width) * rect.height;
         var present_area: usize = 0;
         for (0..num_shapes) |j| {
             const shape = shapes[j];

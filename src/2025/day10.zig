@@ -16,7 +16,8 @@ const ParityResult = struct {
     jolts: [max_num_lights]u8,
 };
 
-const Memo = std.AutoHashMap([max_num_lights]u16, ?u16);
+const invalid = std.math.maxInt(u16);
+const Memo = std.AutoHashMap([max_num_lights]u16, u16);
 
 const Ctx = struct {
     lines: []const []const u8,
@@ -35,7 +36,7 @@ fn minPresses(target_mask: usize, buttons: []const u16, num_lights: usize) !usiz
 
     var visited: [max_states]bool = undefined;
     var dist: [max_states]u8 = undefined;
-    var queue_state: [max_states]usize = undefined;
+    var queue_state: [max_states]u16 = undefined;
 
     const num_states: usize = @as(usize, 1) << @intCast(num_lights);
 
@@ -227,7 +228,8 @@ fn solveLine(ctx: *Ctx, line: []const u8) !usize {
     }
 
     var memo = Memo.init(alloc);
-    return (try minCost(&by_parity, &memo, target_joltage, num_lights)) orelse ProblemError.Unsolvable;
+    const cost = try minCost(&by_parity, &memo, target_joltage, num_lights);
+    return if (cost == invalid) ProblemError.Unsolvable else cost;
 }
 
 fn minCost(
@@ -235,7 +237,7 @@ fn minCost(
     memo: *Memo,
     y0: [max_num_lights]u16,
     num_lights: usize,
-) !?u16 {
+) !u16 {
     var all_zeroes = true;
     for (0..num_lights) |i| {
         if (y0[i] > 0) {
@@ -254,7 +256,7 @@ fn minCost(
         }
     }
 
-    var best: ?u16 = null;
+    var best: u16 = invalid;
     for (by_parity[p0].items) |entry| {
         var y1: [max_num_lights]u16 = @splat(0);
         var valid = true;
@@ -267,11 +269,10 @@ fn minCost(
         }
         if (!valid) continue;
 
-        if (try minCost(by_parity, memo, y1, num_lights)) |sub| {
+        const sub = try minCost(by_parity, memo, y1, num_lights);
+        if (sub != invalid) {
             const total = entry.cost + 2 * sub;
-            if (best == null or total < best.?) {
-                best = total;
-            }
+            best = @min(best, total);
         }
     }
 

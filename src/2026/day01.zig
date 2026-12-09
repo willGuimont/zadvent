@@ -2,10 +2,10 @@ const std = @import("std");
 const arrays = @import("lib").algo.arrays;
 
 var buf: [2048]u8 = undefined;
-const IdsHashMap = std.AutoHashMap(u64, u64);
+const IdsHashMap = std.AutoHashMap(u32, u32);
 const Entry = struct {
-    key: u64,
-    value: u64,
+    key: u32,
+    value: u32,
 };
 
 fn greaterThanByValue(_: void, a: Entry, b: Entry) bool {
@@ -25,7 +25,7 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
     var it = std.mem.splitScalar(u8, input, '\n');
     while (it.next()) |s| {
         if (s.len == 0) continue;
-        const id = try std.fmt.parseInt(u64, s, 10);
+        const id = try std.fmt.parseInt(u32, s, 10);
         const k = try ids.getOrPutValue(id, 0);
         k.value_ptr.* += 1;
     }
@@ -40,7 +40,7 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
     }
 
     const top_k = arrays.quickselect(Entry, entries, 3, {}, greaterThanByValue);
-    const result = top_k[0].key * top_k[1].key * top_k[2].key;
+    const result = @as(u64, top_k[0].key) * top_k[1].key * top_k[2].key;
 
     return std.fmt.bufPrint(&buf, "{d}", .{result}) catch "error";
 }
@@ -54,7 +54,7 @@ pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
     var it = std.mem.splitScalar(u8, input, '\n');
     while (it.next()) |s| {
         if (s.len == 0) continue;
-        const id = try std.fmt.parseInt(u64, s, 10);
+        const id = try std.fmt.parseInt(u32, s, 10);
         const k = try ids.getOrPutValue(id, 0);
         k.value_ptr.* += 1;
     }
@@ -69,7 +69,7 @@ pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
     }
 
     const top_k = arrays.quickselect(Entry, entries, 3, {}, lessThanByValue);
-    const result = top_k[0].key * top_k[1].key * top_k[2].key;
+    const result = @as(u64, top_k[0].key) * top_k[1].key * top_k[2].key;
 
     return std.fmt.bufPrint(&buf, "{d}", .{result}) catch "error";
 }

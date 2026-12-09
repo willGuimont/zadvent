@@ -12,7 +12,7 @@ const width = 3753;
 pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
     _ = io;
     _ = gpa;
-    var nums: [max_num_lines][size]usize = undefined;
+    var nums: [max_num_lines][size]u16 = undefined;
     var ops: [size]Operator = undefined;
     var opidx: usize = 0;
     var numLines: usize = 0;
@@ -25,7 +25,7 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
             var numidx: usize = 0;
             while (numit.next()) |numStr| {
                 if (numStr.len == 0) continue;
-                nums[numLines][numidx] = try std.fmt.parseInt(usize, numStr, 10);
+                nums[numLines][numidx] = try std.fmt.parseInt(u16, numStr, 10);
                 numidx += 1;
             }
             numLines += 1;

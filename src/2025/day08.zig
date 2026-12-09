@@ -1,7 +1,7 @@
 const std = @import("std");
 const lib = @import("lib");
 const min_heap = lib.ds.min_heap;
-const DSU = lib.graph.kruskal.DSU;
+const DSU = lib.ds.dsu.DSU;
 
 var buf: [2048]u8 = undefined;
 

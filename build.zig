@@ -76,9 +76,10 @@ pub fn build(b: *std.Build) void {
     // regardless of -Ddays, so ZLS can resolve `@import("lib")` in them.
     // Zig caches the configure phase; declare the directory listing as an input so
     // adding a new dayNN.zig re-runs configuration instead of reusing a stale one.
-    b.dependOnDirectoryContents(b.path(b.fmt("src/{s}", .{year_option})));
+    b.dependOnDirectoryContents(b.path("src"));
     if (std.Io.Dir.cwd().openDir(io, b.fmt("src/{s}", .{year_option}), .{ .iterate = true })) |year_dir| {
         defer year_dir.close(io);
+        b.dependOnDirectoryContents(b.path(b.fmt("src/{s}", .{year_option})));
         var it = year_dir.iterate();
         while (it.next(io) catch null) |entry| {
             if (entry.kind != .file or !std.mem.endsWith(u8, entry.name, ".zig")) continue;
@@ -357,9 +358,10 @@ fn lessThanYear(_: void, a: []const u8, b: []const u8) bool {
 fn discoverYearDays(b: *std.Build, allocator: std.mem.Allocator, io: std.Io, year: []const u8) []usize {
     var days: std.ArrayList(usize) = .empty;
     const dir_path = b.fmt("src/{s}", .{year});
-    b.dependOnDirectoryContents(b.path(dir_path));
+    b.dependOnDirectoryContents(b.path("src"));
     if (std.Io.Dir.cwd().openDir(io, dir_path, .{ .iterate = true })) |year_dir| {
         defer year_dir.close(io);
+        b.dependOnDirectoryContents(b.path(dir_path));
         var it = year_dir.iterate();
         while (it.next(io) catch null) |entry| {
             if (entry.kind != .file) continue;

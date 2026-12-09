@@ -41,17 +41,18 @@ fn getPosOf(i: usize, positions: *std.AutoHashMap(usize, Position), locations: *
     return p;
 }
 
-pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
-    _ = io;
+fn getOrAddId(name_to_id: *std.StringHashMap(usize), name: []const u8) !usize {
+    const entry = try name_to_id.getOrPut(name);
+    if (!entry.found_existing) {
+        entry.value_ptr.* = name_to_id.count() - 1;
+    }
+    return entry.value_ptr.*;
+}
 
-    var name_to_id = std.StringHashMap(usize).init(gpa);
-    defer name_to_id.deinit();
-    var positions = std.AutoHashMap(usize, Position).init(gpa);
-    defer positions.deinit();
-    var locations = std.AutoHashMap(usize, Location).init(gpa);
-    defer locations.deinit();
+fn parseEquations(gpa: std.mem.Allocator, input: []const u8, name_to_id: *std.StringHashMap(usize)) !std.ArrayList(Equation) {
+    var equations = try std.ArrayList(Equation).initCapacity(gpa, max_equations);
+    errdefer equations.deinit(gpa);
 
-    var num_location: usize = 0;
     var lit = std.mem.splitScalar(u8, input, '\n');
     while (lit.next()) |line| {
         if (line.len == 0) continue;
@@ -59,56 +60,49 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
         const name = wit.next().?;
         _ = wit.next(); // is
         const op = wit.next().?;
-        var loc: Location = undefined;
-        if (std.mem.eql(u8, op, "at")) {
-            // position
+        const loc: Location = if (std.mem.eql(u8, op, "at")) blk: {
             const pos = wit.next().?;
             var pit = std.mem.splitScalar(u8, pos, ',');
             const x = try std.fmt.parseInt(i32, pit.next().?, 10);
             const y = try std.fmt.parseInt(i32, pit.next().?, 10);
-            loc = .{ .position = .{ .x = x, .y = y } };
-        } else if (std.mem.eql(u8, op, "between")) {
-            // between
+            break :blk .{ .position = .{ .x = x, .y = y } };
+        } else if (std.mem.eql(u8, op, "between")) blk: {
             const uname = wit.next().?;
             _ = wit.next().?; // and
             const vname = wit.next().?;
-
-            var u = name_to_id.get(uname);
-            if (u == null) {
-                u = num_location;
-                try name_to_id.put(uname, num_location);
-                num_location += 1;
-            }
-            var v = name_to_id.get(vname);
-            if (v == null) {
-                v = num_location;
-                try name_to_id.put(vname, num_location);
-                num_location += 1;
-            }
-            loc = .{ .between = .{ .u = u.?, .v = v.? } };
-        } else {
-            // relative
+            const u = try getOrAddId(name_to_id, uname);
+            const v = try getOrAddId(name_to_id, vname);
+            break :blk .{ .between = .{ .u = u, .v = v } };
+        } else blk: {
             var pit = std.mem.splitScalar(u8, op, ',');
             const dx = try std.fmt.parseInt(i32, pit.next().?, 10);
             const dy = try std.fmt.parseInt(i32, pit.next().?, 10);
             _ = wit.next(); // from
             const from_name = wit.next().?;
-            var from = name_to_id.get(from_name);
-            if (from == null) {
-                from = num_location;
-                try name_to_id.put(from_name, num_location);
-                num_location += 1;
-            }
+            const from = try getOrAddId(name_to_id, from_name);
+            break :blk .{ .relative = .{ .dx = dx, .dy = dy, .from = from } };
+        };
+        const id = try getOrAddId(name_to_id, name);
+        try equations.append(gpa, .{ .id = id, .loc = loc });
+    }
 
-            loc = .{ .relative = .{ .dx = dx, .dy = dy, .from = from.? } };
-        }
-        var i = name_to_id.get(name);
-        if (i == null) {
-            i = num_location;
-            try name_to_id.put(name, num_location);
-            num_location += 1;
-        }
-        try locations.put(i.?, loc);
+    return equations;
+}
+
+pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
+    _ = io;
+
+    var arena = std.heap.ArenaAllocator.init(gpa);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+
+    var name_to_id = std.StringHashMap(usize).init(alloc);
+    const equations = try parseEquations(alloc, input, &name_to_id);
+
+    var positions = std.AutoHashMap(usize, Position).init(alloc);
+    var locations = std.AutoHashMap(usize, Location).init(alloc);
+    for (equations.items) |eq| {
+        try locations.put(eq.id, eq.loc);
     }
 
     const shovel_id = name_to_id.get("SHOVEL").?;
@@ -119,72 +113,14 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
 pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
     _ = io;
 
-    var name_to_id = std.StringHashMap(usize).init(gpa);
-    defer name_to_id.deinit();
-    var locations = try std.ArrayList(Equation).initCapacity(gpa, max_equations);
-    defer locations.deinit(gpa);
+    var arena = std.heap.ArenaAllocator.init(gpa);
+    defer arena.deinit();
+    const alloc = arena.allocator();
 
-    var num_location: usize = 0;
-    var lit = std.mem.splitScalar(u8, input, '\n');
-    while (lit.next()) |line| {
-        if (line.len == 0) continue;
-        var wit = std.mem.splitScalar(u8, line, ' ');
-        const name = wit.next().?;
-        _ = wit.next(); // is
-        const op = wit.next().?;
-        var loc: Location = undefined;
-        if (std.mem.eql(u8, op, "at")) {
-            // position
-            const pos = wit.next().?;
-            var pit = std.mem.splitScalar(u8, pos, ',');
-            const x = try std.fmt.parseInt(i32, pit.next().?, 10);
-            const y = try std.fmt.parseInt(i32, pit.next().?, 10);
-            loc = .{ .position = .{ .x = x, .y = y } };
-        } else if (std.mem.eql(u8, op, "between")) {
-            // between
-            const uname = wit.next().?;
-            _ = wit.next().?; // and
-            const vname = wit.next().?;
+    var name_to_id = std.StringHashMap(usize).init(alloc);
+    const locations = try parseEquations(alloc, input, &name_to_id);
 
-            var u = name_to_id.get(uname);
-            if (u == null) {
-                u = num_location;
-                try name_to_id.put(uname, num_location);
-                num_location += 1;
-            }
-            var v = name_to_id.get(vname);
-            if (v == null) {
-                v = num_location;
-                try name_to_id.put(vname, num_location);
-                num_location += 1;
-            }
-            loc = .{ .between = .{ .u = u.?, .v = v.? } };
-        } else {
-            // relative
-            var pit = std.mem.splitScalar(u8, op, ',');
-            const dx = try std.fmt.parseInt(i32, pit.next().?, 10);
-            const dy = try std.fmt.parseInt(i32, pit.next().?, 10);
-            _ = wit.next(); // from
-            const from_name = wit.next().?;
-            var from = name_to_id.get(from_name);
-            if (from == null) {
-                from = num_location;
-                try name_to_id.put(from_name, num_location);
-                num_location += 1;
-            }
-
-            loc = .{ .relative = .{ .dx = dx, .dy = dy, .from = from.? } };
-        }
-        var i = name_to_id.get(name);
-        if (i == null) {
-            i = num_location;
-            try name_to_id.put(name, num_location);
-            num_location += 1;
-        }
-        try locations.append(gpa, .{ .id = i.?, .loc = loc });
-    }
-
-    if (num_location < 100) {
+    if (name_to_id.count() < 100) {
         return std.fmt.bufPrint(&buf, "No X in example", .{}) catch "error";
     }
 
@@ -196,17 +132,11 @@ pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
     const rows: usize = locations.items.len;
     const cols: usize = name_to_id.count();
 
-    var ax = try gpa.alloc(f64, rows * cols);
-    defer gpa.free(ax);
-    var bx = try gpa.alloc(f64, rows);
-    defer gpa.free(bx);
-    const xx = try gpa.alloc(f64, cols);
-    defer gpa.free(xx);
-
-    var by = try gpa.alloc(f64, rows);
-    defer gpa.free(by);
-    const xy = try gpa.alloc(f64, cols);
-    defer gpa.free(xy);
+    const ax = try alloc.alloc(f64, rows * cols);
+    const bx = try alloc.alloc(f64, rows);
+    const xx = try alloc.alloc(f64, cols);
+    const by = try alloc.alloc(f64, rows);
+    const xy = try alloc.alloc(f64, cols);
 
     @memset(ax, 0);
     @memset(bx, 0);

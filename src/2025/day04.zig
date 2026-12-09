@@ -3,10 +3,7 @@ const std = @import("std");
 var buf: [2048]u8 = undefined;
 const size = 136;
 
-pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
-    _ = io;
-    _ = gpa;
-    var world: [size][size]u8 = @splat(@splat(0));
+fn parseGrid(world: *[size][size]u8, input: []const u8) void {
     var itrow = std.mem.splitScalar(u8, input[0 .. input.len - 1], '\n');
     var irow: usize = 0;
     while (itrow.next()) |row| {
@@ -16,6 +13,14 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
         }
         irow += 1;
     }
+}
+
+pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
+    _ = io;
+    _ = gpa;
+    var world: [size][size]u8 = @splat(@splat(0));
+    parseGrid(&world, input);
+
     var num_accessible: i32 = 0;
     const deltas = [_]i32{ -1, 0, 1 };
     for (0..size) |i| {
@@ -42,18 +47,12 @@ pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
     _ = io;
     _ = gpa;
     var world: [size][size]u8 = @splat(@splat(0));
-    var itrow = std.mem.splitScalar(u8, input[0 .. input.len - 1], '\n');
-    var irow: usize = 0;
-    while (itrow.next()) |row| {
-        for (row, 0..) |c, icol| {
-            if (c == '@')
-                world[irow][icol] = 1;
-        }
-        irow += 1;
-    }
+    parseGrid(&world, input);
+
     var next_world = world;
     var num_accessible: i32 = 0;
     const deltas = [_]i32{ -1, 0, 1 };
+
     var has_removed = true;
     while (has_removed) {
         has_removed = false;

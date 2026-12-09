@@ -9,14 +9,8 @@ const Vec2 = struct {
     y: u16,
 };
 
-pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
-    _ = io;
-    _ = gpa;
-
-    var forest: [max_tree]Vec2 = undefined;
+fn parseForest(forest: *[max_tree]Vec2, trees: *[max_size][max_size]bool, input: []const u8) usize {
     var tree_count: usize = 0;
-    var trees: [max_size][max_size]bool = @splat(@splat(false));
-
     var itrow = std.mem.splitScalar(u8, input[0 .. input.len - 1], '\n');
     var irow: u16 = 0;
     while (itrow.next()) |row| : (irow += 1) {
@@ -28,6 +22,16 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
             }
         }
     }
+    return tree_count;
+}
+
+pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
+    _ = io;
+    _ = gpa;
+
+    var forest: [max_tree]Vec2 = undefined;
+    var trees: [max_size][max_size]bool = @splat(@splat(false));
+    const tree_count = parseForest(&forest, &trees, input);
 
     // Find opposite corners (p1.x, p1.y) and (p2.x, p2.y)
     // such that the corners (p1.x, p2.y) and (p2.x, p1.y) also exist
@@ -57,20 +61,8 @@ pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
     _ = gpa;
 
     var forest: [max_tree]Vec2 = undefined;
-    var tree_count: usize = 0;
     var trees: [max_size][max_size]bool = @splat(@splat(false));
-
-    var itrow = std.mem.splitScalar(u8, input[0 .. input.len - 1], '\n');
-    var irow: u16 = 0;
-    while (itrow.next()) |row| : (irow += 1) {
-        for (row, 0..) |c, icol| {
-            if (c == '#') {
-                forest[tree_count] = .{ .x = irow, .y = @intCast(icol) };
-                trees[irow][icol] = true;
-                tree_count += 1;
-            }
-        }
-    }
+    const tree_count = parseForest(&forest, &trees, input);
 
     var num_squares: usize = 0;
     for (0..tree_count) |i| {

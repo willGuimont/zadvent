@@ -9,21 +9,26 @@ const Range = struct {
     end: i64,
 };
 
-pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
-    _ = io;
-    _ = gpa;
-    var ranges: [size]Range = undefined;
-    var it = std.mem.splitScalar(u8, input[0 .. input.len - 1], '\n');
+fn parseRanges(ranges: *[size]Range, it: *std.mem.SplitIterator(u8, .scalar)) !usize {
     var range_count: usize = 0;
     while (it.next()) |part| {
         if (part.len == 0) break;
         const range = splitOnce(part, '-');
         const start = try std.fmt.parseInt(i64, range.before, 10);
         const end = try std.fmt.parseInt(i64, range.after, 10);
-        ranges[range_count].start = start;
-        ranges[range_count].end = end;
+        ranges[range_count] = .{ .start = start, .end = end };
         range_count += 1;
     }
+    return range_count;
+}
+
+pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
+    _ = io;
+    _ = gpa;
+
+    var ranges: [size]Range = undefined;
+    var it = std.mem.splitScalar(u8, input[0 .. input.len - 1], '\n');
+    const range_count = try parseRanges(&ranges, &it);
 
     var feshCount: usize = 0;
     while (it.next()) |sid| {
@@ -64,18 +69,11 @@ pub fn combineRanges(ranges: []Range) []Range {
 pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
     _ = io;
     _ = gpa;
-    var ranges: [size]Range = undefined;
+
     var it = std.mem.splitScalar(u8, input[0 .. input.len - 1], '\n');
-    var range_count: usize = 0;
-    while (it.next()) |part| {
-        if (part.len == 0) break;
-        const range = splitOnce(part, '-');
-        const start = try std.fmt.parseInt(i64, range.before, 10);
-        const end = try std.fmt.parseInt(i64, range.after, 10);
-        ranges[range_count].start = start;
-        ranges[range_count].end = end;
-        range_count += 1;
-    }
+
+    var ranges: [size]Range = undefined;
+    const range_count = try parseRanges(&ranges, &it);
     const out_ranges = combineRanges(ranges[0..range_count]);
 
     var total: i64 = 0;

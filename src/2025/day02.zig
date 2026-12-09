@@ -25,9 +25,11 @@ fn u64ToAscii(num_buf: *[32]u8, value: u64) []const u8 {
 pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
     _ = io;
     _ = gpa;
-    var it = std.mem.splitScalar(u8, input[0 .. input.len - 1], ',');
+
     var invalid_sum: u64 = 0;
     var num_buf: [32]u8 = undefined;
+
+    var it = std.mem.splitScalar(u8, input[0 .. input.len - 1], ',');
     while (it.next()) |s| {
         if (s.len == 0) continue;
 
@@ -77,9 +79,11 @@ pub fn isRepeatedPattern(s: []const u8) bool {
 pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
     _ = io;
     _ = gpa;
-    var it = std.mem.splitScalar(u8, input[0 .. input.len - 1], ',');
+
     var invalid_sum: u64 = 0;
     var num_buf: [32]u8 = undefined;
+
+    var it = std.mem.splitScalar(u8, input[0 .. input.len - 1], ',');
     while (it.next()) |s| {
         if (s.len == 0) continue;
 

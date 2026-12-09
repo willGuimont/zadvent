@@ -17,6 +17,7 @@ const waypoints_farthest: []const u8 = "rvbgyo";
 pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
     _ = io;
     _ = gpa;
+
     var pos: usize = 0;
     var dist: usize = 0;
     for (input) |c| {

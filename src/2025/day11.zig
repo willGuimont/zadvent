@@ -98,71 +98,56 @@ fn findAllPathsDacFft(allocator: std.mem.Allocator, graph: std.StringHashMap(Nod
     return total;
 }
 
-pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
-    _ = io;
-    var arena = std.heap.ArenaAllocator.init(gpa);
-    defer arena.deinit();
-    const allocator = arena.allocator();
+fn parseGraph(allocator: std.mem.Allocator, input: []const u8, comptime section: []const u8) !std.StringHashMap(Node) {
     var node_map = std.StringHashMap(Node).init(allocator);
 
     var num_nodes: usize = 0;
     const slice = std.mem.trimEnd(u8, input, "\r\n");
     const first_nl = std.mem.indexOfScalar(u8, slice, '\n') orelse slice.len;
-    const first_line = slice[0..first_nl];
-    const has_markers = std.mem.eql(u8, first_line, "#part1");
+    const has_markers = std.mem.eql(u8, slice[0..first_nl], "#part1");
 
+    var in_section = !has_markers;
     var it = std.mem.splitScalar(u8, slice, '\n');
-    if (has_markers) {
-        var in_part1 = false;
-        while (it.next()) |line| {
-            if (line.len == 0) continue;
-
-            if (std.mem.eql(u8, line, "#part1")) {
-                in_part1 = true;
-                continue;
+    while (it.next()) |line| {
+        if (line.len == 0) continue;
+        if (line[0] == '#') {
+            if (has_markers) {
+                if (std.mem.eql(u8, line, section)) {
+                    in_section = true;
+                } else if (in_section) {
+                    break;
+                }
             }
-            if (std.mem.eql(u8, line, "#part2")) {
-                // End of part 1 section in example input.
-                break;
-            }
-            if (!in_part1) continue;
-
-            const parts = str_utils.splitOnce(line, ':');
-            const name = parts.before;
-
-            var to_nodes = NodeList.init(allocator);
-            const trimmed_after = std.mem.trim(u8, parts.after, " ");
-            var node_it = std.mem.splitScalar(u8, trimmed_after, ' ');
-            while (node_it.next()) |to_node| {
-                if (to_node.len == 0) continue;
-                try to_nodes.put(to_node, {});
-            }
-
-            try node_map.put(name, Node{ .id = num_nodes, .name = name, .connectionsNames = to_nodes });
-            num_nodes += 1;
+            continue;
         }
-    } else {
-        // Real input: just parse all non-empty, non-comment lines.
-        while (it.next()) |line| {
-            if (line.len == 0) continue;
-            if (line[0] == '#') continue;
+        if (!in_section) continue;
 
-            const parts = str_utils.splitOnce(line, ':');
-            const name = parts.before;
+        const parts = str_utils.splitOnce(line, ':');
+        const name = parts.before;
 
-            var to_nodes = NodeList.init(allocator);
-            const trimmed_after = std.mem.trim(u8, parts.after, " ");
-            var node_it = std.mem.splitScalar(u8, trimmed_after, ' ');
-            while (node_it.next()) |to_node| {
-                if (to_node.len == 0) continue;
-                try to_nodes.put(to_node, {});
-            }
-
-            try node_map.put(name, Node{ .id = num_nodes, .name = name, .connectionsNames = to_nodes });
-            num_nodes += 1;
+        var to_nodes = NodeList.init(allocator);
+        const trimmed_after = std.mem.trim(u8, parts.after, " ");
+        var node_it = std.mem.splitScalar(u8, trimmed_after, ' ');
+        while (node_it.next()) |to_node| {
+            if (to_node.len == 0) continue;
+            try to_nodes.put(to_node, {});
         }
+
+        try node_map.put(name, Node{ .id = num_nodes, .name = name, .connectionsNames = to_nodes });
+        num_nodes += 1;
     }
 
+    return node_map;
+}
+
+pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
+    _ = io;
+
+    var arena = std.heap.ArenaAllocator.init(gpa);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+
+    const node_map = try parseGraph(allocator, input, "#part1");
     var memo_for_end = MemoMapForEnd.init(allocator);
     const paths = try findAllPaths(allocator, &memo_for_end, node_map, "you", "out");
 
@@ -171,66 +156,12 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
 
 pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
     _ = io;
+
     var arena = std.heap.ArenaAllocator.init(gpa);
     defer arena.deinit();
     const allocator = arena.allocator();
-    var node_map = std.StringHashMap(Node).init(allocator);
 
-    var num_nodes: usize = 0;
-    const slice = std.mem.trimEnd(u8, input, "\r\n");
-    const first_nl = std.mem.indexOfScalar(u8, slice, '\n') orelse slice.len;
-    const first_line = slice[0..first_nl];
-    const has_markers = std.mem.eql(u8, first_line, "#part1");
-
-    var it = std.mem.splitScalar(u8, slice, '\n');
-    if (has_markers) {
-        var in_part2 = false;
-        while (it.next()) |line| {
-            if (line.len == 0) continue;
-
-            if (std.mem.eql(u8, line, "#part2")) {
-                in_part2 = true;
-                continue;
-            }
-            if (!in_part2) continue;
-            if (line[0] == '#') continue;
-
-            const parts = str_utils.splitOnce(line, ':');
-            const name = parts.before;
-
-            var to_nodes = NodeList.init(allocator);
-            const trimmed_after = std.mem.trim(u8, parts.after, " ");
-            var node_it = std.mem.splitScalar(u8, trimmed_after, ' ');
-            while (node_it.next()) |to_node| {
-                if (to_node.len == 0) continue;
-                try to_nodes.put(to_node, {});
-            }
-
-            try node_map.put(name, Node{ .id = num_nodes, .name = name, .connectionsNames = to_nodes });
-            num_nodes += 1;
-        }
-    } else {
-        // Real input: just parse all non-empty, non-comment lines.
-        while (it.next()) |line| {
-            if (line.len == 0) continue;
-            if (line[0] == '#') continue;
-
-            const parts = str_utils.splitOnce(line, ':');
-            const name = parts.before;
-
-            var to_nodes = NodeList.init(allocator);
-            const trimmed_after = std.mem.trim(u8, parts.after, " ");
-            var node_it = std.mem.splitScalar(u8, trimmed_after, ' ');
-            while (node_it.next()) |to_node| {
-                if (to_node.len == 0) continue;
-                try to_nodes.put(to_node, {});
-            }
-
-            try node_map.put(name, Node{ .id = num_nodes, .name = name, .connectionsNames = to_nodes });
-            num_nodes += 1;
-        }
-    }
-
+    const node_map = try parseGraph(allocator, input, "#part2");
     const paths = try findAllPathsDacFft(allocator, node_map);
 
     return std.fmt.bufPrint(&buf, "{d}", .{paths}) catch "error";

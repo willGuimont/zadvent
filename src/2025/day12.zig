@@ -23,6 +23,7 @@ const Rect = struct {
 pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
     _ = io;
     _ = gpa;
+
     var shapes: [num_shapes]Shape = undefined;
 
     var it = std.mem.splitScalar(u8, input[0 .. input.len - 1], '\n');
@@ -100,5 +101,6 @@ pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
     _ = io;
     _ = gpa;
     _ = input;
+
     return std.fmt.bufPrint(&buf, "No part 2 today ;)", .{}) catch "error";
 }

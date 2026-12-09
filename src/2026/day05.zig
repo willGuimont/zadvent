@@ -56,10 +56,7 @@ const Button = union(enum) {
     }
 };
 
-pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
-    _ = io;
-
-    var buttons: [max_button]Button = undefined;
+fn parseButtons(buttons: *[max_button]Button, input: []const u8) !usize {
     var num_buttons: usize = 0;
 
     const trimmed = std.mem.trim(u8, input, "\n");
@@ -82,6 +79,15 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
         buttons[num_buttons] = b;
         num_buttons += 1;
     }
+
+    return num_buttons;
+}
+
+pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
+    _ = io;
+
+    var buttons: [max_button]Button = undefined;
+    const num_buttons = try parseButtons(&buttons, input);
 
     // BFS
     var q = try ArrayQueue(usize).initCapacity(gpa, 100);
@@ -120,28 +126,7 @@ pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
     _ = io;
 
     var buttons: [max_button]Button = undefined;
-    var num_buttons: usize = 0;
-
-    const trimmed = std.mem.trim(u8, input, "\n");
-    var it = std.mem.splitScalar(u8, trimmed, ' ');
-    while (it.next()) |bt| {
-        if (bt.len < 3) continue;
-        const inner = bt[1 .. bt.len - 1];
-
-        const b: Button = switch (inner[0]) {
-            'b' => .bksp,
-            'o' => .oct,
-            '/' => .{ .div = try std.fmt.parseInt(usize, inner[1..], 10) },
-            '*' => .{ .mul = try std.fmt.parseInt(usize, inner[1..], 10) },
-            else => if (std.mem.indexOf(u8, inner, "->")) |arrow|
-                .{ .replace = .{ .from = try std.fmt.parseUnsigned(usize, inner[0..1], 10), .to = try std.fmt.parseUnsigned(usize, inner[arrow + 2 .. arrow + 3], 10) } }
-            else
-                .{ .append = try std.fmt.parseInt(usize, inner, 10) },
-        };
-
-        buttons[num_buttons] = b;
-        num_buttons += 1;
-    }
+    const num_buttons = try parseButtons(&buttons, input);
 
     // BFS
     var q = try ArrayQueue(usize).initCapacity(gpa, 100);

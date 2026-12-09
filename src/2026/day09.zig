@@ -1,5 +1,5 @@
 const std = @import("std");
-pub const DSU = @import("lib").ds.dsu.DSU;
+pub const DSU = @import("lib").ds.dsu.DSU(u16);
 
 var buf: [2048]u8 = undefined;
 const max_size: usize = 140;
@@ -98,15 +98,11 @@ fn printBoard(pcb: *const [max_size][max_size]Trace, size: usize) void {
     std.debug.print("\n", .{});
 }
 
-fn toId(x: usize, y: usize, size: usize) usize {
-    return y * size + x;
+fn toId(x: usize, y: usize, size: usize) u16 {
+    return @intCast(x * size + y);
 }
 
-pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
-    _ = io;
-    _ = gpa;
-
-    var pcb: [max_size][max_size]Trace = undefined;
+fn parseBoard(pcb: *[max_size][max_size]Trace, input: []const u8) usize {
     var lit = std.mem.splitScalar(u8, input, '\n');
     var irow: usize = 0;
     while (lit.next()) |line| {
@@ -126,6 +122,27 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
         }
         irow += 1;
     }
+    return irow;
+}
+
+fn computeCost(pcb: *const [max_size][max_size]Trace, size: usize) usize {
+    var cost: usize = 0;
+    for (0..size) |x| {
+        for (0..size) |y| {
+            const c = pcb[x][y].toCost();
+            const mult = 1 + x + 1000 * y;
+            cost += c * mult;
+        }
+    }
+    return cost;
+}
+
+pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
+    _ = io;
+    _ = gpa;
+
+    var pcb: [max_size][max_size]Trace = undefined;
+    const irow = parseBoard(&pcb, input);
 
     // printBoard(&pcb, irow);
 
@@ -184,43 +201,14 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
         if (!had_change) break;
     }
 
-    // Compute cost
-    var cost: usize = 0;
-    for (0..irow) |x| {
-        for (0..irow) |y| {
-            const t = pcb[x][y];
-            const c = t.toCost();
-            const mult = 1 + x + 1000 * y;
-            cost += c * mult;
-        }
-    }
-
-    return std.fmt.bufPrint(&buf, "{d}", .{cost}) catch "error";
+    return std.fmt.bufPrint(&buf, "{d}", .{computeCost(&pcb, irow)}) catch "error";
 }
 
 pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
     _ = io;
 
     var pcb: [max_size][max_size]Trace = undefined;
-    var lit = std.mem.splitScalar(u8, input, '\n');
-    var irow: usize = 0;
-    while (lit.next()) |line| {
-        if (line.len == 0) continue;
-        for (line, 0..) |c, icol| {
-            const t: Trace = switch (c) {
-                '.' => .damaged,
-                '|' => .{ .trace = DirectionSet.initMany(&.{ .north, .south }) },
-                '-' => .{ .trace = DirectionSet.initMany(&.{ .east, .west }) },
-                'F' => .{ .trace = DirectionSet.initMany(&.{ .east, .south }) },
-                '7' => .{ .trace = DirectionSet.initMany(&.{ .west, .south }) },
-                'L' => .{ .trace = DirectionSet.initMany(&.{ .north, .east }) },
-                'J' => .{ .trace = DirectionSet.initMany(&.{ .north, .west }) },
-                else => .obstruction,
-            };
-            pcb[irow][icol] = t;
-        }
-        irow += 1;
-    }
+    const irow = parseBoard(&pcb, input);
 
     // printBoard(&pcb, irow);
     // Here we also need to consider when we close loops.
@@ -237,7 +225,7 @@ pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
     defer circuits.deinit();
 
     // Need a first pass to build circuits and count how many traces
-    var total_traces: usize = 0;
+    var total_traces: u16 = 0;
     for (0..irow) |x| {
         for (0..irow) |y| {
             switch (pcb[x][y]) {
@@ -292,7 +280,6 @@ pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
                                     blocked.insert(dir);
                                 } else {
                                     required.insert(dir);
-                                    _ = circuits.conj(current_id, toId(nx, ny, irow));
                                 }
                             },
                         }
@@ -359,16 +346,5 @@ pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
         if (!had_change) break;
     }
 
-    // Compute cost
-    var cost: usize = 0;
-    for (0..irow) |x| {
-        for (0..irow) |y| {
-            const t = pcb[x][y];
-            const c = t.toCost();
-            const mult = 1 + x + 1000 * y;
-            cost += c * mult;
-        }
-    }
-
-    return std.fmt.bufPrint(&buf, "{d}", .{cost}) catch "error";
+    return std.fmt.bufPrint(&buf, "{d}", .{computeCost(&pcb, irow)}) catch "error";
 }

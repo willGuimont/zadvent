@@ -27,16 +27,32 @@ fn pos_in_seed(pos: usize, seed_len: usize) usize {
     return pos_in_seed(new_pos, seed_len);
 }
 
+const Params = struct {
+    seed: []const u8,
+    pass_start: usize,
+    pass_length: usize,
+};
+
+fn parseParams(input: []const u8) !Params {
+    var lit = std.mem.splitScalar(u8, input, '\n');
+    const seed_line = lit.next().?;
+    const start_line = lit.next().?;
+    const len_line = lit.next().?;
+
+    return .{
+        .seed = seed_line["Seed: ".len..],
+        .pass_start = try std.fmt.parseUnsigned(usize, start_line["Password start: ".len..], 10),
+        .pass_length = try std.fmt.parseUnsigned(usize, len_line["Password length: ".len..], 10),
+    };
+}
+
 pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
     _ = io;
-    var lit = std.mem.splitScalar(u8, input, '\n');
-    var seed_line = lit.next().?;
-    var start_line = lit.next().?;
-    var len_line = lit.next().?;
 
-    const seed: []const u8 = seed_line["Seed: ".len..];
-    const pass_start: usize = try std.fmt.parseUnsigned(usize, start_line["Password start: ".len..], 10);
-    const pass_length: usize = try std.fmt.parseUnsigned(usize, len_line["Password length: ".len..], 10);
+    const params = try parseParams(input);
+    const seed = params.seed;
+    const pass_start = params.pass_start;
+    const pass_length = params.pass_length;
     const max_len = pass_start + pass_length;
 
     var buffer: []u8 = try gpa.alloc(u8, max_len);
@@ -69,15 +85,11 @@ pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
     _ = io;
     _ = gpa;
 
-    var lit = std.mem.splitScalar(u8, input, '\n');
-    var seed_line = lit.next().?;
-    var start_line = lit.next().?;
-    var len_line = lit.next().?;
-
-    const seed: []const u8 = seed_line["Seed: ".len..];
+    const params = try parseParams(input);
+    const seed = params.seed;
     const offset: usize = 100000000000000;
-    const pass_start: usize = try std.fmt.parseUnsigned(usize, start_line["Password start: ".len..], 10) + offset - 1;
-    const pass_length: usize = try std.fmt.parseUnsigned(usize, len_line["Password length: ".len..], 10);
+    const pass_start: usize = params.pass_start + offset - 1;
+    const pass_length = params.pass_length;
 
     // Unexpectively, the naive solution from part 1 won't work here
     // So instead of saving the full buffer, we can only compute the parts needed to generate the password window

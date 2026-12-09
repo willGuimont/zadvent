@@ -69,14 +69,14 @@ fn computePos(a: i32, b: i32, size: i32) Coord {
     return .{ .x = x, .y = y };
 }
 
-pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
-    _ = io;
+const ParsedGraph = struct {
+    graph: adjacency.AdjacencyList(u1),
+    nodes: std.AutoHashMap(usize, void),
+};
 
-    var graph = try adjacency.AdjacencyList(u1).init(gpa, max_nodes);
-    defer graph.deinit();
-
-    var nodes = std.AutoHashMap(usize, void).init(gpa);
-    defer nodes.deinit();
+fn parseGraph(allocator: std.mem.Allocator, input: []const u8) !ParsedGraph {
+    var graph = try adjacency.AdjacencyList(u1).init(allocator, max_nodes);
+    var nodes = std.AutoHashMap(usize, void).init(allocator);
 
     var iit = std.mem.splitScalar(u8, input, '\n');
     while (iit.next()) |line| {
@@ -94,11 +94,23 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
         }
     }
 
+    return .{ .graph = graph, .nodes = nodes };
+}
+
+pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
+    _ = io;
+
+    var arena = std.heap.ArenaAllocator.init(gpa);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+
+    var parsed = try parseGraph(alloc, input);
+    var graph = &parsed.graph;
+    var nodes = &parsed.nodes;
+
     // Remove outer until only one node remains
-    var to_remove = std.AutoHashMap(usize, void).init(gpa);
-    defer to_remove.deinit();
+    var to_remove = std.AutoHashMap(usize, void).init(alloc);
     var nbrs: std.ArrayList(usize) = .empty;
-    defer nbrs.deinit(gpa);
     while (nodes.count() > 1) {
         to_remove.clearRetainingCapacity();
         var kit = nodes.keyIterator();
@@ -113,7 +125,7 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
             _ = nodes.remove(i.*);
             nbrs.clearRetainingCapacity();
             var nit = graph.neighbors(i.*);
-            while (nit.next()) |e| try nbrs.append(gpa, e.key_ptr.*);
+            while (nit.next()) |e| try nbrs.append(alloc, e.key_ptr.*);
             for (nbrs.items) |j| _ = graph.removeUndirectedEdge(i.*, j);
         }
     }
@@ -125,27 +137,13 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
 pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
     _ = io;
 
-    var graph = try adjacency.AdjacencyList(u1).init(gpa, max_nodes);
-    defer graph.deinit();
+    var arena = std.heap.ArenaAllocator.init(gpa);
+    defer arena.deinit();
+    const alloc = arena.allocator();
 
-    var nodes = std.AutoHashMap(usize, void).init(gpa);
-    defer nodes.deinit();
-
-    var iit = std.mem.splitScalar(u8, input, '\n');
-    while (iit.next()) |line| {
-        if (line.len == 0) continue;
-        var lit = std.mem.splitScalar(u8, line, '-');
-        const from = try std.fmt.parseInt(usize, lit.first(), 10);
-        try nodes.put(from, {});
-
-        const rest = lit.rest();
-        var to_it = std.mem.splitScalar(u8, rest, ',');
-        while (to_it.next()) |tostr| {
-            const to = try std.fmt.parseInt(usize, tostr, 10);
-            try nodes.put(to, {});
-            try graph.addUndirectedEdge(from, to, 1);
-        }
-    }
+    const parsed = try parseGraph(alloc, input);
+    const graph = parsed.graph;
+    const nodes = parsed.nodes;
 
     // Crazy idea, instead of trying to build the full grid with all relative positions
     // For the given example:
@@ -198,9 +196,8 @@ pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
     // Precompute distances from all corners
     var distances: [4][]?usize = undefined;
     for (corners, 0..) |corner, idx| {
-        distances[idx] = try distanceFrom(gpa, graph, corner);
+        distances[idx] = try distanceFrom(alloc, graph, corner);
     }
-    defer for (distances) |d| gpa.free(d);
 
     var result: Coord = undefined;
     all_corners: for (0..4) |i| {

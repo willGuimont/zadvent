@@ -78,8 +78,8 @@ fn minPresses(target_mask: usize, buttons: []const u16, num_lights: usize) !usiz
 pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
     _ = io;
     _ = gpa;
-    var result: usize = 0;
 
+    var result: usize = 0;
     var it = std.mem.splitScalar(u8, input[0 .. input.len - 1], '\n');
     while (it.next()) |line| {
         var target: usize = 0;

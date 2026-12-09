@@ -1,7 +1,7 @@
 const std = @import("std");
 const lib = @import("lib");
 const min_heap = lib.ds.min_heap;
-const DSU = lib.ds.dsu.DSU;
+const DSU = lib.ds.dsu.DSU(u16);
 
 var buf: [2048]u8 = undefined;
 
@@ -11,6 +11,7 @@ const Point = struct {
     z: i32,
 };
 const size: usize = 1000;
+const ConnMinHeap = min_heap.MinHeap(Connection, connectionComparator);
 
 pub fn pointDistance(p1: Point, p2: Point) u64 {
     const dx = @as(i64, p1.x) - p2.x;
@@ -30,11 +31,8 @@ fn connectionComparator(context: void, a: Connection, b: Connection) bool {
     return a.distance < b.distance;
 }
 
-pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
-    _ = io;
-    var points: [size]Point = @splat(.{ .x = 0, .y = 0, .z = 0 });
+fn parsePoints(points: *[size]Point, input: []const u8) !usize {
     var numPoints: usize = 0;
-
     var it = std.mem.splitScalar(u8, input, '\n');
     while (it.next()) |line| {
         var parts = std.mem.splitScalar(u8, line, ',');
@@ -43,16 +41,26 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
                 if (parts.next()) |z| {
                     const zz = std.mem.trim(u8, z, " \n");
                     if (numPoints == size) return error.TooManyPoints;
-                    points[numPoints] = Point{ .x = try std.fmt.parseInt(i32, x, 10), .y = try std.fmt.parseInt(i32, y, 10), .z = try std.fmt.parseInt(i32, zz, 10) };
+                    points[numPoints] = Point{
+                        .x = try std.fmt.parseInt(i32, x, 10),
+                        .y = try std.fmt.parseInt(i32, y, 10),
+                        .z = try std.fmt.parseInt(i32, zz, 10),
+                    };
                     numPoints += 1;
                 }
             }
         }
     }
-    const allocator = gpa;
+    return numPoints;
+}
 
-    const ConnMinHeap = min_heap.MinHeap(Connection, connectionComparator);
-    var heap = ConnMinHeap.init(allocator, {});
+pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
+    _ = io;
+
+    var points: [size]Point = undefined;
+    const numPoints = try parsePoints(&points, input);
+
+    var heap = ConnMinHeap.init(gpa, {});
     defer heap.deinit();
 
     for (0..numPoints) |i| {
@@ -100,7 +108,7 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
         }
     }
 
-    var map = std.AutoHashMap(usize, usize).init(allocator);
+    var map = std.AutoHashMap(usize, usize).init(gpa);
     defer map.deinit();
     for (0..numPoints) |i| {
         if (circuit[i] == 0) {
@@ -115,12 +123,12 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
         }
     }
 
-    var counts = try std.ArrayList(usize).initCapacity(allocator, 100);
-    defer counts.deinit(allocator);
+    var counts = try std.ArrayList(usize).initCapacity(gpa, 100);
+    defer counts.deinit(gpa);
 
     var vit = map.valueIterator();
     while (vit.next()) |value| {
-        try counts.append(allocator, value.*);
+        try counts.append(gpa, value.*);
     }
 
     std.mem.sort(usize, counts.items, {}, comptime std.sort.desc(usize));
@@ -134,27 +142,11 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
 
 pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
     _ = io;
-    var points: [size]Point = @splat(.{ .x = 0, .y = 0, .z = 0 });
-    var numPoints: usize = 0;
 
-    var it = std.mem.splitScalar(u8, input, '\n');
-    while (it.next()) |line| {
-        var parts = std.mem.splitScalar(u8, line, ',');
-        if (parts.next()) |x| {
-            if (parts.next()) |y| {
-                if (parts.next()) |z| {
-                    const zz = std.mem.trim(u8, z, " \n");
-                    if (numPoints == size) return error.TooManyPoints;
-                    points[numPoints] = Point{ .x = try std.fmt.parseInt(i32, x, 10), .y = try std.fmt.parseInt(i32, y, 10), .z = try std.fmt.parseInt(i32, zz, 10) };
-                    numPoints += 1;
-                }
-            }
-        }
-    }
+    var points: [size]Point = undefined;
+    const numPoints = try parsePoints(&points, input);
 
-    const allocator = gpa;
-    const ConnMinHeap = min_heap.MinHeap(Connection, connectionComparator);
-    var heap = ConnMinHeap.init(allocator, {});
+    var heap = ConnMinHeap.init(gpa, {});
     defer heap.deinit();
     for (0..numPoints) |i| {
         for (i + 1..numPoints) |j| {
@@ -163,7 +155,7 @@ pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
         }
     }
 
-    var circuits = try DSU.init(allocator, numPoints);
+    var circuits = try DSU.init(gpa, numPoints);
     defer circuits.deinit();
     var remaining = numPoints;
     while (heap.pop()) |edge| {

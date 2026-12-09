@@ -34,7 +34,7 @@ pub fn kruskal(comptime V: type, allocator: Allocator, vertices: []const V, weig
     var mst_edges = try std.ArrayList(Edge).initCapacity(allocator, num_vertices - 1);
     errdefer mst_edges.deinit(allocator);
 
-    var dsu = try DSU.init(allocator, num_vertices);
+    var dsu = try DSU(usize).init(allocator, num_vertices);
     defer dsu.deinit();
 
     var edges_count: usize = 0;

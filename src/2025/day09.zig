@@ -8,10 +8,7 @@ var buf: [2048]u8 = undefined;
 const size: usize = 497;
 const Point = struct { x: i32, y: i32 };
 
-pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
-    _ = io;
-    _ = gpa;
-    var points: [size]Point = undefined;
+fn parsePoints(points: *[size]Point, input: []const u8) !usize {
     var it = std.mem.splitScalar(u8, input[0 .. input.len - 1], '\n');
     var num_points: usize = 0;
     while (it.next()) |line| {
@@ -21,6 +18,16 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
         points[num_points] = Point{ .x = x, .y = y };
         num_points += 1;
     }
+    return num_points;
+}
+
+pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
+    _ = io;
+    _ = gpa;
+
+    var points: [size]Point = undefined;
+    const num_points = try parsePoints(&points, input);
+
     var max_area: u64 = 0;
     for (0..num_points) |i| {
         for (i + 1..num_points) |j| {
@@ -36,16 +43,9 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
 pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
     _ = io;
     _ = gpa;
+
     var points: [size]Point = undefined;
-    var it = std.mem.splitScalar(u8, input[0 .. input.len - 1], '\n');
-    var num_points: usize = 0;
-    while (it.next()) |line| {
-        const pair = splitOnce(line, ',');
-        const x = try std.fmt.parseInt(i32, pair.before, 10);
-        const y = try std.fmt.parseInt(i32, pair.after, 10);
-        points[num_points] = Point{ .x = x, .y = y };
-        num_points += 1;
-    }
+    const num_points = try parsePoints(&points, input);
 
     var edges: [size]geometry.Edge = undefined;
     var num_edges: usize = 0;

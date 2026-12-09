@@ -79,14 +79,23 @@ fn findAllPaths(allocator: std.mem.Allocator, memo_for_end: *MemoMapForEnd, grap
 
 fn findAllPathsDacFft(allocator: std.mem.Allocator, graph: std.StringHashMap(Node)) !usize {
     var memo_for_end = MemoMapForEnd.init(allocator);
-    const svr2dac = try findAllPaths(allocator, &memo_for_end, graph, "svr", "dac");
-    const svr2fft = try findAllPaths(allocator, &memo_for_end, graph, "svr", "fft");
-    const fft2dac = try findAllPaths(allocator, &memo_for_end, graph, "fft", "dac");
-    const dac2fft = try findAllPaths(allocator, &memo_for_end, graph, "dac", "fft");
-    const dac2out = try findAllPaths(allocator, &memo_for_end, graph, "dac", "out");
-    const fft2out = try findAllPaths(allocator, &memo_for_end, graph, "fft", "out");
 
-    return svr2dac * dac2fft * fft2out + svr2fft * fft2dac * dac2out;
+    var total: usize = 0;
+    // Since the graph is a DAG, paths can't go both dac -> fft and fft -> dac, so one is zero
+    // So we can skip DFS in that case
+    const dac2fft = try findAllPaths(allocator, &memo_for_end, graph, "dac", "fft");
+    if (dac2fft > 0) {
+        const svr2dac = try findAllPaths(allocator, &memo_for_end, graph, "svr", "dac");
+        const fft2out = try findAllPaths(allocator, &memo_for_end, graph, "fft", "out");
+        total += svr2dac * dac2fft * fft2out;
+    }
+    const fft2dac = try findAllPaths(allocator, &memo_for_end, graph, "fft", "dac");
+    if (fft2dac > 0) {
+        const svr2fft = try findAllPaths(allocator, &memo_for_end, graph, "svr", "fft");
+        const dac2out = try findAllPaths(allocator, &memo_for_end, graph, "dac", "out");
+        total += svr2fft * fft2dac * dac2out;
+    }
+    return total;
 }
 
 pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {

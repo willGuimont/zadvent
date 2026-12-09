@@ -7,7 +7,6 @@ const size = 200;
 const Range = struct {
     start: i64,
     end: i64,
-    valid: bool,
 };
 
 pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
@@ -23,7 +22,6 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
         const end = try std.fmt.parseInt(i64, range.after, 10);
         ranges[range_count].start = start;
         ranges[range_count].end = end;
-        ranges[range_count].valid = true;
         range_count += 1;
     }
 
@@ -41,14 +39,6 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
     return std.fmt.bufPrint(&buf, "{d}", .{feshCount}) catch "error";
 }
 
-pub fn showRanges(ranges: []Range) void {
-    for (ranges) |range| {
-        if (range.valid) {
-            std.debug.print("{d}-{d}\n", .{ range.start, range.end });
-        }
-    }
-}
-
 pub fn sortRanges(ranges: []Range) void {
     std.mem.sort(Range, ranges, {}, lessThanRange);
 }
@@ -57,24 +47,18 @@ pub fn lessThanRange(_: void, lhs: Range, rhs: Range) bool {
     return lhs.start < rhs.start;
 }
 
-pub fn combineRanges(ranges: []Range) void {
-    var was_updated = true;
-    while (was_updated) {
-        was_updated = false;
-        sortRanges(ranges[0..ranges.len]);
-        for (0..ranges.len - 1) |i| {
-            for (i + 1..ranges.len) |j| {
-                if (!ranges[i].valid) continue;
-                if (!ranges[j].valid) continue;
-                if (ranges[i].end + 1 >= ranges[j].start) {
-                    ranges[i].end = @max(ranges[i].end, ranges[j].end);
-                    ranges[j].valid = false;
-                    was_updated = true;
-                    break;
-                }
-            }
+pub fn combineRanges(ranges: []Range) []Range {
+    sortRanges(ranges[0..ranges.len]);
+    var out: usize = 0;
+    for (ranges[1..]) |r| {
+        if (r.start <= ranges[out].end + 1) {
+            ranges[out].end = @max(ranges[out].end, r.end);
+        } else {
+            out += 1;
+            ranges[out] = r;
         }
     }
+    return ranges[0 .. out + 1];
 }
 
 pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
@@ -90,14 +74,13 @@ pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
         const end = try std.fmt.parseInt(i64, range.after, 10);
         ranges[range_count].start = start;
         ranges[range_count].end = end;
-        ranges[range_count].valid = true;
         range_count += 1;
     }
-    combineRanges(ranges[0..range_count]);
+    const out_ranges = combineRanges(ranges[0..range_count]);
 
     var total: i64 = 0;
-    for (ranges[0..range_count]) |range| {
-        if (range.valid) total += range.end - range.start + 1;
+    for (out_ranges) |range| {
+        total += range.end - range.start + 1;
     }
 
     return std.fmt.bufPrint(&buf, "{d}", .{total}) catch "error";

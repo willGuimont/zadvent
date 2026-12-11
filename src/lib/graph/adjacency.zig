@@ -1,14 +1,14 @@
 const std = @import("std");
 const ArrayQueue = @import("../ds/queue.zig").ArrayQueue;
+pub const Action = @import("core.zig").Action;
 
-/// What `AdjacencyList.bfs` does after visiting a node.
-pub const Action = enum {
-    /// Expand the node's neighbors and keep going.
-    @"continue",
-    /// Do not expand the node's neighbors, but keep going.
-    skip,
-    /// End the traversal immediately.
-    stop,
+const root = @This();
+
+/// Information passed to `visitFn` during a graph traversal.
+pub const Visit = struct {
+    node: usize,
+    from: ?usize,
+    depth: usize,
 };
 
 /// Weighted directed graph stored as an adjacency list.
@@ -28,6 +28,7 @@ pub fn AdjacencyList(comptime Weight: type) type {
     return struct {
         const Self = @This();
         pub const Index = usize;
+        pub const Visit = root.Visit;
         pub const Neighbors = std.AutoHashMapUnmanaged(Index, Weight);
         pub const Iterator = Neighbors.Iterator;
 
@@ -94,8 +95,9 @@ pub fn AdjacencyList(comptime Weight: type) type {
 
         /// Breadth-first traversal from `start`, ignoring edge weights.
         ///
-        /// Calls `visitFn(context, node, depth)` once per reachable node, in
-        /// BFS order, where `depth` is the number of edges from `start`.
+        /// Calls `visitFn(context, visit)` once per reachable node in BFS
+        /// order, where `visit.from` is the predecessor (`null` for `start`)
+        /// and `visit.depth` is the number of edges from `start`.
         /// The returned `Action` controls the traversal.
         /// Pass a pointer as `context` to keep state across visits.
         pub fn bfs(
@@ -103,22 +105,20 @@ pub fn AdjacencyList(comptime Weight: type) type {
             gpa: std.mem.Allocator,
             start: Index,
             context: anytype,
-            comptime visitFn: fn (@TypeOf(context), node: Index, depth: usize) Action,
+            comptime visitFn: fn (@TypeOf(context), visit: Self.Visit) Action,
         ) !void {
-            const Item = struct { node: Index, depth: usize };
-
             const visited = try gpa.alloc(bool, self.nodes.len);
             defer gpa.free(visited);
             @memset(visited, false);
 
-            var queue = try ArrayQueue(Item).initCapacity(gpa, self.nodes.len);
+            var queue = try ArrayQueue(Self.Visit).initCapacity(gpa, self.nodes.len);
             defer queue.deinit();
 
             visited[start] = true;
-            try queue.enqueue(.{ .node = start, .depth = 0 });
+            try queue.enqueue(.{ .node = start, .from = null, .depth = 0 });
 
             while (queue.dequeue()) |item| {
-                switch (visitFn(context, item.node, item.depth)) {
+                switch (visitFn(context, item)) {
                     .stop => return,
                     .skip => continue,
                     .@"continue" => {},
@@ -127,7 +127,7 @@ pub fn AdjacencyList(comptime Weight: type) type {
                 while (it.next()) |next| {
                     if (visited[next.*]) continue;
                     visited[next.*] = true;
-                    try queue.enqueue(.{ .node = next.*, .depth = item.depth + 1 });
+                    try queue.enqueue(.{ .node = next.*, .from = item.node, .depth = item.depth + 1 });
                 }
             }
         }
@@ -151,6 +151,7 @@ pub fn ArrayAdjacencyList(comptime Weight: type) type {
     return struct {
         const Self = @This();
         pub const Index = usize;
+        pub const Visit = root.Visit;
         pub const Edge = struct {
             to: Index,
             weight: Weight,
@@ -239,27 +240,29 @@ pub fn ArrayAdjacencyList(comptime Weight: type) type {
         }
 
         /// Breadth-first traversal from `start`, ignoring edge weights.
+        ///
+        /// Calls `visitFn(context, visit)` once per reachable node in BFS
+        /// order, where `visit.from` is the predecessor (`null` for `start`)
+        /// and `visit.depth` is the number of edges from `start`.
         pub fn bfs(
             self: Self,
             gpa: std.mem.Allocator,
             start: Index,
             context: anytype,
-            comptime visitFn: fn (@TypeOf(context), node: Index, depth: usize) Action,
+            comptime visitFn: fn (@TypeOf(context), visit: Self.Visit) Action,
         ) !void {
-            const Item = struct { node: Index, depth: usize };
-
             const visited = try gpa.alloc(bool, self.nodes.len);
             defer gpa.free(visited);
             @memset(visited, false);
 
-            var queue = try ArrayQueue(Item).initCapacity(gpa, self.nodes.len);
+            var queue = try ArrayQueue(Self.Visit).initCapacity(gpa, self.nodes.len);
             defer queue.deinit();
 
             visited[start] = true;
-            try queue.enqueue(.{ .node = start, .depth = 0 });
+            try queue.enqueue(.{ .node = start, .from = null, .depth = 0 });
 
             while (queue.dequeue()) |item| {
-                switch (visitFn(context, item.node, item.depth)) {
+                switch (visitFn(context, item)) {
                     .stop => return,
                     .skip => continue,
                     .@"continue" => {},
@@ -267,7 +270,7 @@ pub fn ArrayAdjacencyList(comptime Weight: type) type {
                 for (self.nodes[item.node].items) |edge| {
                     if (visited[edge.to]) continue;
                     visited[edge.to] = true;
-                    try queue.enqueue(.{ .node = edge.to, .depth = item.depth + 1 });
+                    try queue.enqueue(.{ .node = edge.to, .from = item.node, .depth = item.depth + 1 });
                 }
             }
         }
@@ -337,15 +340,17 @@ test "AdjacencyList bfs visits in order with depths, skip and stop" {
 
     const Recorder = struct {
         depths: [7]?usize = @splat(null),
+        parents: [7]?usize = @splat(null),
         count: usize = 0,
         skip_node: ?usize = null,
         stop_node: ?usize = null,
 
-        fn visit(self: *@This(), node: usize, depth: usize) Action {
-            self.depths[node] = depth;
+        fn visit(self: *@This(), v: Visit) Action {
+            self.depths[v.node] = v.depth;
+            self.parents[v.node] = v.from;
             self.count += 1;
-            if (self.stop_node == node) return .stop;
-            if (self.skip_node == node) return .skip;
+            if (self.stop_node == v.node) return .stop;
+            if (self.skip_node == v.node) return .skip;
             return .@"continue";
         }
     };
@@ -353,6 +358,7 @@ test "AdjacencyList bfs visits in order with depths, skip and stop" {
     var full = Recorder{};
     try graph.bfs(std.testing.allocator, 0, &full, Recorder.visit);
     try std.testing.expectEqualSlices(?usize, &.{ 0, 1, 2, 3, 2, 3, null }, &full.depths);
+    try std.testing.expectEqualSlices(?usize, &.{ null, 0, 1, 2, 1, 4, null }, &full.parents);
     try std.testing.expectEqual(@as(usize, 6), full.count);
 
     var skipped = Recorder{ .skip_node = 4 };
@@ -366,7 +372,7 @@ test "AdjacencyList bfs visits in order with depths, skip and stop" {
 
     // Stateless visitor with a void context.
     try graph.bfs(std.testing.allocator, 3, {}, struct {
-        fn f(_: void, _: usize, _: usize) Action {
+        fn f(_: void, _: Visit) Action {
             return .@"continue";
         }
     }.f);
@@ -397,14 +403,17 @@ test "ArrayAdjacencyList add, set, query, remove and bfs" {
     // BFS reaches 0 -> 1 -> 2 -> 3 (4 unreachable).
     const Recorder = struct {
         depths: [5]?usize = @splat(null),
-        fn visit(self: *@This(), node: usize, depth: usize) Action {
-            self.depths[node] = depth;
+        parents: [5]?usize = @splat(null),
+        fn visit(self: *@This(), v: Visit) Action {
+            self.depths[v.node] = v.depth;
+            self.parents[v.node] = v.from;
             return .@"continue";
         }
     };
     var rec = Recorder{};
     try graph.bfs(std.testing.allocator, 0, &rec, Recorder.visit);
     try std.testing.expectEqualSlices(?usize, &.{ 0, 1, 2, 3, null }, &rec.depths);
+    try std.testing.expectEqualSlices(?usize, &.{ null, 0, 1, 2, null }, &rec.parents);
 
     try std.testing.expect(graph.removeEdge(0, 1));
     try std.testing.expect(!graph.removeEdge(0, 1));

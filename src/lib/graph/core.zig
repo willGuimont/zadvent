@@ -7,3 +7,13 @@ pub const Edge = struct {
     v: usize,
     weight: f32,
 };
+
+/// What a graph traversal (`bfs`, `dfs`, ...) does after visiting a node.
+pub const Action = enum {
+    /// Expand the node's neighbors and keep going.
+    @"continue",
+    /// Do not expand the node's neighbors, but keep going.
+    skip,
+    /// End the traversal immediately.
+    stop,
+};

@@ -46,8 +46,8 @@ const DistFrom = struct {
     const Self = @This();
     dist: []?usize,
 
-    fn visit(self: *Self, node: usize, depth: usize) adjacency.Action {
-        self.dist[node] = depth;
+    fn visit(self: *Self, v: adjacency.Visit) adjacency.Action {
+        self.dist[v.node] = v.depth;
         return .@"continue";
     }
 };

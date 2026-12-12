@@ -42,8 +42,8 @@ const Computer = struct {
     program: Program,
 };
 const ReverseComputer = struct {
-    ranges: [max_ranges]Range,
-    next_ranges: [max_ranges]Range,
+    ranges: []Range,
+    next_ranges: []Range,
     num_ranges: usize,
     program: Program,
 
@@ -196,7 +196,7 @@ const Instruction = union(enum) {
             },
         }
         computer.num_ranges = next_num;
-        std.mem.swap([max_ranges]Range, &computer.ranges, &computer.next_ranges);
+        std.mem.swap([]Range, &computer.ranges, &computer.next_ranges);
     }
 };
 const Program = struct {
@@ -294,12 +294,17 @@ pub fn part1(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 
 
 pub fn part2(io: std.Io, gpa: std.mem.Allocator, input: []const u8) ![]const u8 {
     _ = io;
-    _ = gpa;
 
     const program = try parseProgram(input);
+
+    const r1 = try gpa.alloc(Range, max_ranges);
+    defer gpa.free(r1);
+    const r2 = try gpa.alloc(Range, max_ranges);
+    defer gpa.free(r2);
+    
     var computer = ReverseComputer{
-        .ranges = undefined,
-        .next_ranges = undefined,
+        .ranges = r1,
+        .next_ranges = r2,
         .num_ranges = 0,
         .program = program,
     };

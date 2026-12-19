@@ -1,6 +1,7 @@
 const std = @import("std");
 const ArrayQueue = @import("../ds/queue.zig").ArrayQueue;
 const ArrayStack = @import("../ds/stack.zig").ArrayStack;
+const floyd_warshall = @import("floyd_warshall.zig");
 pub const Action = @import("core.zig").Action;
 
 /// 2D grid coordinate in row-major order.
@@ -105,7 +106,8 @@ pub const Direction = enum {
 ///
 /// Edges are implicit between adjacent cells according to `connectivity`
 /// (default `.four`). Traversals (`bfs`, `dfs`) accept an optional `canStepFn`
-/// predicate to model walls, height limits, or one-way transitions.
+/// predicate, and `floydWarshall` accepts an optional `weightFn`, to model
+/// walls, terrain costs, height limits, or one-way transitions.
 ///
 /// Example:
 ///   var grid = try Grid2D(u8).fromString(allocator, "...\n.#.\n...");
@@ -121,6 +123,7 @@ pub fn Grid2D(comptime T: type) type {
             from_val: T,
             to: Coord,
             to_val: T,
+            dir: Direction,
         };
 
         pub const Visit = struct {
@@ -174,14 +177,7 @@ pub fn Grid2D(comptime T: type) type {
             return grid;
         }
 
-        /// Parse a newline-delimited ASCII grid into a `Grid2D(u8)`.
-        /// Trims trailing `\r`/`\n` and rejects empty or ragged inputs.
-        pub fn fromString(allocator: std.mem.Allocator, input: []const u8) !Self {
-            comptime {
-                if (T != u8) @compileError("Grid2D.fromString is only available for Grid2D(u8)");
-            }
-
-            const trimmed = std.mem.trimEnd(u8, input, "\r\n");
+        fn measureString(trimmed: []const u8) !struct { rows: usize, cols: usize } {
             if (trimmed.len == 0) return error.EmptyInput;
 
             var rows: usize = 0;
@@ -197,13 +193,53 @@ pub fn Grid2D(comptime T: type) type {
                 }
                 rows += 1;
             }
+            return .{ .rows = rows, .cols = cols };
+        }
 
-            const grid = try Self.init(allocator, rows, cols);
+        /// Parse a newline-delimited ASCII grid into a `Grid2D(u8)`.
+        /// Trims trailing `\r`/`\n` and rejects empty or ragged inputs.
+        pub fn fromString(allocator: std.mem.Allocator, input: []const u8) !Self {
+            comptime {
+                if (T != u8) @compileError("Grid2D.fromString is only available for Grid2D(u8); use parseFromString for other cell types");
+            }
+
+            const trimmed = std.mem.trimEnd(u8, input, "\r\n");
+            const dims = try measureString(trimmed);
+
+            const grid = try Self.init(allocator, dims.rows, dims.cols);
             var copy_it = std.mem.splitScalar(u8, trimmed, '\n');
             var r: usize = 0;
             while (copy_it.next()) |raw_line| : (r += 1) {
                 const line = std.mem.trimEnd(u8, raw_line, "\r");
-                @memcpy(grid.data[r * cols .. (r + 1) * cols], line);
+                @memcpy(grid.data[r * dims.cols .. (r + 1) * dims.cols], line);
+            }
+            return grid;
+        }
+
+        /// Parse a newline-delimited ASCII grid into a `Grid2D(T)` by converting
+        /// each byte with `parseFn(context, pos, ch)`.
+        /// Trims trailing `\r`/`\n` and rejects empty or ragged inputs.
+        /// Pass `{}` as `context` for stateless parsers, or a pointer to record
+        /// state (such as start/end coordinates) during parsing.
+        pub fn parseFromString(
+            allocator: std.mem.Allocator,
+            input: []const u8,
+            context: anytype,
+            comptime parseFn: fn (@TypeOf(context), pos: Coord, ch: u8) anyerror!T,
+        ) !Self {
+            const trimmed = std.mem.trimEnd(u8, input, "\r\n");
+            const dims = try measureString(trimmed);
+
+            var grid = try Self.init(allocator, dims.rows, dims.cols);
+            errdefer grid.deinit();
+
+            var line_it = std.mem.splitScalar(u8, trimmed, '\n');
+            var r: usize = 0;
+            while (line_it.next()) |raw_line| : (r += 1) {
+                const line = std.mem.trimEnd(u8, raw_line, "\r");
+                for (line, 0..) |ch, c| {
+                    grid.data[r * dims.cols + c] = try parseFn(context, .{ .row = r, .col = c }, ch);
+                }
             }
             return grid;
         }
@@ -251,17 +287,20 @@ pub fn Grid2D(comptime T: type) type {
             return &self.data[self.flatIndex(pos)];
         }
 
-        /// Iterate the in-bounds neighbors of `pos` according to `self.connectivity`.
-        pub fn neighbors(self: Self, pos: Coord) NeighborIterator {
-            std.debug.assert(pos.row < self.rows and pos.col < self.cols);
-            const dirs: []const Direction = switch (self.connectivity) {
+        fn connectivityDirs(self: Self) []const Direction {
+            return switch (self.connectivity) {
                 .four => &Direction.cardinal,
                 .eight => &Direction.all,
             };
+        }
+
+        /// Iterate the in-bounds neighbors of `pos` according to `self.connectivity`.
+        pub fn neighbors(self: Self, pos: Coord) NeighborIterator {
+            std.debug.assert(pos.row < self.rows and pos.col < self.cols);
             return .{
                 .grid = self,
                 .origin = pos,
-                .dirs = dirs,
+                .dirs = self.connectivityDirs(),
             };
         }
 
@@ -304,8 +343,8 @@ pub fn Grid2D(comptime T: type) type {
                     .skip => continue,
                     .@"continue" => {},
                 }
-                var it = self.neighbors(item.pos);
-                while (it.next()) |next_pos| {
+                for (self.connectivityDirs()) |dir| {
+                    const next_pos = self.step(item.pos, dir) orelse continue;
                     const idx = self.flatIndex(next_pos);
                     if (visited[idx]) continue;
                     if (canStepFn) |pred| {
@@ -314,6 +353,7 @@ pub fn Grid2D(comptime T: type) type {
                             .from_val = cur_val,
                             .to = next_pos,
                             .to_val = self.get(next_pos),
+                            .dir = dir,
                         })) continue;
                     }
                     visited[idx] = true;
@@ -364,8 +404,8 @@ pub fn Grid2D(comptime T: type) type {
                     .skip => continue,
                     .@"continue" => {},
                 }
-                var it = self.neighbors(item.pos);
-                while (it.next()) |next_pos| {
+                for (self.connectivityDirs()) |dir| {
+                    const next_pos = self.step(item.pos, dir) orelse continue;
                     if (visited[self.flatIndex(next_pos)]) continue;
                     if (canStepFn) |pred| {
                         if (!pred(context, .{
@@ -373,11 +413,150 @@ pub fn Grid2D(comptime T: type) type {
                             .from_val = cur_val,
                             .to = next_pos,
                             .to_val = self.get(next_pos),
+                            .dir = dir,
                         })) continue;
                     }
                     try stack.push(.{ .pos = next_pos, .from = item.pos, .depth = item.depth + 1 });
                 }
             }
+        }
+
+        /// Build an all-pairs shortest-path solver (`FloydWarshall(Weight)`) from
+        /// the grid's cells and `self.connectivity`.
+        ///
+        /// If `weightFn` is non-null, a directed edge `step.from -> step.to` is
+        /// added whenever `weightFn(context, step)` returns a non-null weight
+        /// (`null` treats the transition as impassable). If `weightFn` is `null`,
+        /// every in-bounds neighbor step has unit weight `1`.
+        ///
+        /// Distances are computed lazily on the first call to `run`,
+        /// `distanceBetween`, or `hasPath`, and extra edges (such as portals or
+        /// shortcuts) can be added or removed on the returned solver.
+        pub fn floydWarshall(
+            self: Self,
+            comptime Weight: type,
+            gpa: std.mem.Allocator,
+            context: anytype,
+            comptime weightFn: ?fn (@TypeOf(context), step: Step) ?Weight,
+        ) !FloydWarshall(Weight) {
+            var fw = try FloydWarshall(Weight).init(gpa, self.rows, self.cols);
+            errdefer fw.deinit();
+
+            for (0..self.rows) |r| {
+                for (0..self.cols) |c| {
+                    const from: Coord = .{ .row = r, .col = c };
+                    const from_val = self.get(from);
+
+                    for (self.connectivityDirs()) |dir| {
+                        const to = self.step(from, dir) orelse continue;
+                        const weight: Weight = if (weightFn) |wfn|
+                            wfn(context, .{
+                                .from = from,
+                                .from_val = from_val,
+                                .to = to,
+                                .to_val = self.get(to),
+                                .dir = dir,
+                            }) orelse continue
+                        else
+                            1;
+                        try fw.addEdge(from, to, weight);
+                    }
+                }
+            }
+
+            return fw;
+        }
+    };
+}
+
+/// All-pairs shortest paths on a 2D grid using the Floyd–Warshall algorithm.
+///
+/// Mirrors `floyd_warshall.FloydWarshall(Weight)` with `Coord` endpoints instead
+/// of flat indices. Lazily computes and caches the distance matrix on the first
+/// call to `run`, `distanceBetween`, or `hasPath`, and invalidates the cache
+/// whenever edges are added or removed.
+///
+/// Build from an existing grid via `Grid2D.floydWarshall`, or construct an
+/// empty `rows x cols` grid graph directly with `init`.
+///
+/// Example:
+///   var grid = try Grid2D(u8).fromString(allocator, "...\n.#.\n...");
+///   defer grid.deinit();
+///   var fw = try grid.floydWarshall(u32, allocator, {}, struct {
+///       fn weight(_: void, s: Grid2D(u8).Step) ?u32 {
+///           return if (s.to_val != '#') 1 else null;
+///       }
+///   }.weight);
+///   defer fw.deinit();
+///   const d = try fw.distanceBetween(.{ .row = 0, .col = 0 }, .{ .row = 2, .col = 2 });
+pub fn FloydWarshall(comptime Weight: type) type {
+    return struct {
+        const Self = @This();
+        const Inner = floyd_warshall.FloydWarshall(Weight);
+        pub const Inf: Weight = Inner.Inf;
+
+        rows: usize,
+        cols: usize,
+        inner: Inner,
+
+        /// Create an empty `rows x cols` grid graph with all edges initially unreachable.
+        pub fn init(allocator: std.mem.Allocator, rows: usize, cols: usize) !Self {
+            if (rows == 0 or cols == 0) return error.InvalidDimensions;
+            const total = try std.math.mul(usize, rows, cols);
+            return .{
+                .rows = rows,
+                .cols = cols,
+                .inner = try Inner.init(allocator, total),
+            };
+        }
+
+        pub fn deinit(self: *Self) void {
+            self.inner.deinit();
+            self.* = undefined;
+        }
+
+        /// Total number of cells (`rows * cols`).
+        pub fn size(self: Self) usize {
+            return self.inner.size;
+        }
+
+        /// Flat row-major index for `pos`.
+        pub fn flatIndex(self: Self, pos: Coord) usize {
+            std.debug.assert(pos.row < self.rows and pos.col < self.cols);
+            return pos.row * self.cols + pos.col;
+        }
+
+        pub fn addEdge(self: *Self, from: Coord, to: Coord, weight: Weight) !void {
+            try self.inner.addEdge(self.flatIndex(from), self.flatIndex(to), weight);
+        }
+
+        pub fn addUndirectedEdge(self: *Self, from: Coord, to: Coord, weight: Weight) !void {
+            try self.inner.addUndirectedEdge(self.flatIndex(from), self.flatIndex(to), weight);
+        }
+
+        pub fn removeEdge(self: *Self, from: Coord, to: Coord) !void {
+            try self.inner.removeEdge(self.flatIndex(from), self.flatIndex(to));
+        }
+
+        pub fn removeUndirectedEdge(self: *Self, from: Coord, to: Coord) !void {
+            try self.inner.removeUndirectedEdge(self.flatIndex(from), self.flatIndex(to));
+        }
+
+        pub fn distanceBetween(self: *Self, from: Coord, to: Coord) !Weight {
+            return self.inner.distanceBetween(self.flatIndex(from), self.flatIndex(to));
+        }
+
+        pub fn hasEdge(self: Self, from: Coord, to: Coord) bool {
+            return self.inner.hasEdge(self.flatIndex(from), self.flatIndex(to));
+        }
+
+        pub fn hasPath(self: *Self, from: Coord, to: Coord) !bool {
+            return self.inner.hasPath(self.flatIndex(from), self.flatIndex(to));
+        }
+
+        /// Compute all-pairs shortest paths if not already cached.
+        pub fn run(self: *Self) !void {
+            try self.inner.run();
         }
     };
 }
@@ -436,6 +615,72 @@ test "Grid2D fromString parses and validates" {
     try testing.expectError(error.EmptyInput, Grid2D(u8).fromString(testing.allocator, ""));
     try testing.expectError(error.EmptyInput, Grid2D(u8).fromString(testing.allocator, "\n\n"));
     try testing.expectError(error.RaggedGrid, Grid2D(u8).fromString(testing.allocator, "abc\nde\n"));
+}
+
+test "Grid2D parseFromString converts cells, tracks context, and cleans up on error" {
+    const parseBool = struct {
+        fn parse(_: void, _: Coord, ch: u8) !bool {
+            return switch (ch) {
+                '#' => true,
+                '.' => false,
+                else => error.InvalidCell,
+            };
+        }
+    }.parse;
+
+    var walls = try Grid2D(bool).parseFromString(testing.allocator, "#.#\r\n..#\n", {}, parseBool);
+    defer walls.deinit();
+
+    try testing.expectEqual(@as(usize, 2), walls.rows);
+    try testing.expectEqual(@as(usize, 3), walls.cols);
+    try testing.expectEqual(true, walls.get(.{ .row = 0, .col = 0 }));
+    try testing.expectEqual(false, walls.get(.{ .row = 0, .col = 1 }));
+    try testing.expectEqual(false, walls.get(.{ .row = 1, .col = 0 }));
+    try testing.expectEqual(true, walls.get(.{ .row = 1, .col = 2 }));
+
+    // Stateful context recording start/end coordinates while parsing into an enum.
+    const Tile = enum { wall, floor };
+    const ParseState = struct {
+        start: ?Coord = null,
+        end: ?Coord = null,
+        wall_count: usize = 0,
+
+        fn parse(self: *@This(), pos: Coord, ch: u8) !Tile {
+            return switch (ch) {
+                '#' => {
+                    self.wall_count += 1;
+                    return .wall;
+                },
+                '.' => .floor,
+                'S' => {
+                    self.start = pos;
+                    return .floor;
+                },
+                'E' => {
+                    self.end = pos;
+                    return .floor;
+                },
+                else => error.InvalidCell,
+            };
+        }
+    };
+
+    var state = ParseState{};
+    var map = try Grid2D(Tile).parseFromString(testing.allocator, "S.#\n#.E\n", &state, ParseState.parse);
+    defer map.deinit();
+
+    try testing.expectEqual(@as(?Coord, .{ .row = 0, .col = 0 }), state.start);
+    try testing.expectEqual(@as(?Coord, .{ .row = 1, .col = 2 }), state.end);
+    try testing.expectEqual(@as(usize, 2), state.wall_count);
+    try testing.expectEqual(Tile.floor, map.get(.{ .row = 0, .col = 0 }));
+    try testing.expectEqual(Tile.wall, map.get(.{ .row = 0, .col = 2 }));
+    try testing.expectEqual(Tile.wall, map.get(.{ .row = 1, .col = 0 }));
+    try testing.expectEqual(Tile.floor, map.get(.{ .row = 1, .col = 2 }));
+
+    // Validation & mid-parse error (testing.allocator verifies no leak).
+    try testing.expectError(error.InvalidCell, Grid2D(bool).parseFromString(testing.allocator, "#.#\n.?#\n", {}, parseBool));
+    try testing.expectError(error.EmptyInput, Grid2D(bool).parseFromString(testing.allocator, "", {}, parseBool));
+    try testing.expectError(error.RaggedGrid, Grid2D(bool).parseFromString(testing.allocator, "#.#\n..\n", {}, parseBool));
 }
 
 test "Grid2D neighbors respects runtime connectivity" {
@@ -619,4 +864,177 @@ test "Grid2D dfs with height canStepFn, from, skip and stop" {
     var skipped = Recorder{ .skip_pos = .{ .row = 0, .col = 0 } };
     try grid.dfs(testing.allocator, .{ .row = 0, .col = 0 }, &skipped, Recorder.canStep, Recorder.visit);
     try testing.expectEqual(@as(usize, 1), skipped.count);
+}
+
+test "Grid2D floydWarshall with walls, connectivity and null weightFn" {
+    // S . # .
+    // . # . .
+    // . . . E
+    const map =
+        \\S.#.
+        \\.#..
+        \\...E
+    ;
+    var grid = try Grid2D(u8).fromString(testing.allocator, map);
+    defer grid.deinit();
+
+    const stepWeight = struct {
+        fn f(_: void, s: Grid2D(u8).Step) ?u32 {
+            return if (s.from_val != '#' and s.to_val != '#') 1 else null;
+        }
+    }.f;
+
+    const start: Coord = .{ .row = 0, .col = 0 };
+    const end: Coord = .{ .row = 2, .col = 3 };
+    const wall: Coord = .{ .row = 1, .col = 1 };
+
+    // 4-way shortest path around walls: S(0,0) -> E(2,3) is 5 steps.
+    var fw4 = try grid.floydWarshall(u32, testing.allocator, {}, stepWeight);
+    defer fw4.deinit();
+
+    try testing.expectEqual(@as(u32, 0), try fw4.distanceBetween(start, start));
+    try testing.expectEqual(@as(u32, 5), try fw4.distanceBetween(start, end));
+    try testing.expectEqual(@as(u32, 5), try fw4.distanceBetween(end, start));
+    try testing.expect(try fw4.hasPath(start, end));
+    try testing.expect(!try fw4.hasPath(start, wall));
+    try testing.expectEqual(FloydWarshall(u32).Inf, try fw4.distanceBetween(start, wall));
+
+    // 8-way shortest path steps diagonally past the walls in 3 steps.
+    grid.connectivity = .eight;
+    var fw8 = try grid.floydWarshall(u32, testing.allocator, {}, stepWeight);
+    defer fw8.deinit();
+    try testing.expectEqual(@as(u32, 3), try fw8.distanceBetween(start, end));
+
+    // Null weightFn gives unit weight to every adjacent step (Manhattan distance on 4-way grid).
+    grid.connectivity = .four;
+    var fw_all = try grid.floydWarshall(u32, testing.allocator, {}, null);
+    defer fw_all.deinit();
+    try testing.expectEqual(@as(u32, 5), try fw_all.distanceBetween(start, end));
+    try testing.expectEqual(@as(u32, 2), try fw_all.distanceBetween(start, wall));
+}
+
+test "Grid2D floydWarshall with directed terrain weights and floats" {
+    // 1 9 1
+    // 1 9 1
+    // 1 1 1
+    var grid = try Grid2D(u8).fromString(testing.allocator, "191\n191\n111");
+    defer grid.deinit();
+
+    // Cost of entering a cell equals its digit; stepping from '9' to '1' is forbidden.
+    const Ctx = struct {
+        scale: f32,
+        fn weight(self: *const @This(), s: Grid2D(u8).Step) ?f32 {
+            if (s.from_val == '9' and s.to_val == '1') return null;
+            return @as(f32, @floatFromInt(s.to_val - '0')) * self.scale;
+        }
+    };
+
+    const ctx = Ctx{ .scale = 0.5 };
+    var fw = try grid.floydWarshall(f32, testing.allocator, &ctx, Ctx.weight);
+    defer fw.deinit();
+
+    const tl: Coord = .{ .row = 0, .col = 0 };
+    const tr: Coord = .{ .row = 0, .col = 2 };
+    const mid: Coord = .{ .row = 0, .col = 1 };
+
+    // Going around the bottom: 6 steps of cost 1 * 0.5 = 3.0 (cheaper than cutting through '9').
+    try testing.expectApproxEqAbs(@as(f32, 3.0), try fw.distanceBetween(tl, tr), 1e-6);
+    // Can step into '9' (cost 4.5), but cannot leave '9' to a '1' cell (directed).
+    try testing.expectApproxEqAbs(@as(f32, 4.5), try fw.distanceBetween(tl, mid), 1e-6);
+    try testing.expectEqual(FloydWarshall(f32).Inf, try fw.distanceBetween(mid, tl));
+    try testing.expect(!try fw.hasPath(mid, tl));
+}
+
+test "grid FloydWarshall standalone, portals, and recomputation without leaking" {
+    try testing.expectError(error.InvalidDimensions, FloydWarshall(i32).init(testing.allocator, 0, 3));
+    try testing.expectError(error.InvalidDimensions, FloydWarshall(i32).init(testing.allocator, 3, 0));
+
+    var grid = try Grid2D(u8).fromString(testing.allocator, ".#.\n.#.\n");
+    defer grid.deinit();
+
+    const stepWeight = struct {
+        fn f(_: void, s: Grid2D(u8).Step) ?i32 {
+            return if (s.from_val != '#' and s.to_val != '#') 1 else null;
+        }
+    }.f;
+
+    var fw = try grid.floydWarshall(i32, testing.allocator, {}, stepWeight);
+    defer fw.deinit();
+
+    const left_top: Coord = .{ .row = 0, .col = 0 };
+    const left_bot: Coord = .{ .row = 1, .col = 0 };
+    const right_top: Coord = .{ .row = 0, .col = 2 };
+    const right_bot: Coord = .{ .row = 1, .col = 2 };
+
+    // Initially disconnected across the wall column.
+    try testing.expect(fw.hasEdge(left_top, left_bot));
+    try testing.expect(!fw.hasEdge(left_top, right_top));
+    try testing.expect(!try fw.hasPath(left_top, right_bot));
+
+    // Add a portal shortcut after running; cache invalidates and recomputes cleanly.
+    try fw.addUndirectedEdge(left_top, right_top, 2);
+    try testing.expect(fw.hasEdge(left_top, right_top));
+    try testing.expectEqual(@as(i32, 3), try fw.distanceBetween(left_top, right_bot));
+    try testing.expectEqual(@as(i32, 4), try fw.distanceBetween(left_bot, right_bot));
+
+    // Remove the portal and verify disconnection is restored.
+    try fw.removeUndirectedEdge(left_top, right_top);
+    try testing.expect(!fw.hasEdge(left_top, right_top));
+    try testing.expect(!try fw.hasPath(left_top, right_bot));
+}
+
+test "Grid2D Step.dir reports the step direction in bfs, dfs and floydWarshall" {
+    var grid = try Grid2D(u8).initDefault(testing.allocator, 2, 3, '.');
+    defer grid.deinit();
+
+    // Only allow moving right or down using `step.dir`.
+    const OneWay = struct {
+        visited: usize = 0,
+
+        fn canStep(_: *@This(), s: Grid2D(u8).Step) bool {
+            const expected_to = switch (s.dir) {
+                .right => Coord{ .row = s.from.row, .col = s.from.col + 1 },
+                .down => Coord{ .row = s.from.row + 1, .col = s.from.col },
+                else => return false,
+            };
+            return s.to.row == expected_to.row and s.to.col == expected_to.col;
+        }
+
+        fn visit(self: *@This(), _: Grid2D(u8).Visit) Action {
+            self.visited += 1;
+            return .@"continue";
+        }
+    };
+
+    // From (0,0), all 6 cells are reachable moving only right/down; from (1,2), only itself.
+    var bfs_from_tl = OneWay{};
+    try grid.bfs(testing.allocator, .{ .row = 0, .col = 0 }, &bfs_from_tl, OneWay.canStep, OneWay.visit);
+    try testing.expectEqual(@as(usize, 6), bfs_from_tl.visited);
+
+    var bfs_from_br = OneWay{};
+    try grid.bfs(testing.allocator, .{ .row = 1, .col = 2 }, &bfs_from_br, OneWay.canStep, OneWay.visit);
+    try testing.expectEqual(@as(usize, 1), bfs_from_br.visited);
+
+    var dfs_from_tl = OneWay{};
+    try grid.dfs(testing.allocator, .{ .row = 0, .col = 0 }, &dfs_from_tl, OneWay.canStep, OneWay.visit);
+    try testing.expectEqual(@as(usize, 6), dfs_from_tl.visited);
+
+    var dfs_from_br = OneWay{};
+    try grid.dfs(testing.allocator, .{ .row = 1, .col = 2 }, &dfs_from_br, OneWay.canStep, OneWay.visit);
+    try testing.expectEqual(@as(usize, 1), dfs_from_br.visited);
+
+    // In floydWarshall, weight right=1, down=2, left/up impassable.
+    var fw = try grid.floydWarshall(u32, testing.allocator, {}, struct {
+        fn weight(_: void, s: Grid2D(u8).Step) ?u32 {
+            return switch (s.dir) {
+                .right => 1,
+                .down => 2,
+                else => null,
+            };
+        }
+    }.weight);
+    defer fw.deinit();
+
+    try testing.expectEqual(@as(u32, 4), try fw.distanceBetween(.{ .row = 0, .col = 0 }, .{ .row = 1, .col = 2 }));
+    try testing.expect(!try fw.hasPath(.{ .row = 1, .col = 2 }, .{ .row = 0, .col = 0 }));
 }

@@ -81,7 +81,7 @@ pub fn FloydWarshall(comptime Weight: type) type {
             return self.distances.?.get(.{ from, to });
         }
 
-        pub fn hasEdge(self: *Self, from: Index, to: Index) bool {
+        pub fn hasEdge(self: Self, from: Index, to: Index) bool {
             return self.weights.get(.{ from, to }) != Inf;
         }
 
@@ -102,10 +102,11 @@ pub fn FloydWarshall(comptime Weight: type) type {
             for (0..n) |k| { // Intermediate node
                 for (0..n) |i| { // Starting node
                     const start_to_inter_weight = distances.get(.{ i, k });
+                    if (start_to_inter_weight == Inf) continue;
                     for (0..n) |j| { // Ending node
                         const start_to_end_weight = distances.get(.{ i, j });
                         const inter_to_end_weight = distances.get(.{ k, j });
-                        const other_path_weight = if (start_to_inter_weight == Inf or inter_to_end_weight == Inf) Inf else start_to_inter_weight + inter_to_end_weight;
+                        const other_path_weight = if (inter_to_end_weight == Inf) Inf else start_to_inter_weight + inter_to_end_weight;
                         distances.set(.{ i, j }, @min(start_to_end_weight, other_path_weight));
                     }
                 }
